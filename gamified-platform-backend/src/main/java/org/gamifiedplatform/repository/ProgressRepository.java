@@ -1,0 +1,13 @@
+package org.gamifiedplatform.repository;
+
+import org.gamifiedplatform.entity.Progress;
+import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.List;
+import java.util.Optional;
+
+public interface ProgressRepository extends JpaRepository<Progress, Long> {
+    List<Progress> findByStudent_StudentId(Long studentId);
+    long countByStatus(String status);
+    List<Progress> findByStatus(String status);
+    List<Progress> findByStudent_StudentIdAndLesson_LessonId(Long studentId, Long lessonId);
+}
