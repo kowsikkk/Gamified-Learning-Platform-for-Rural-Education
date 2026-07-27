@@ -1,0 +1,27 @@
+.teacher-banner {
+  background: linear-gradient(135deg, #0f2a1e 0%, #133a2a 100%);
+  border: 1px solid rgba(52,211,153,0.2);
+  border-radius: var(--radius-xl);
+  padding: 28px 32px;
+  margin-bottom: 22px;
+  position: relative;
+  overflow: hidden;
+}
+
+.teacher-banner::before {
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: -40px;
+  width: 200px;
+  height: 200px;
+  background: radial-gradient(circle, rgba(52,211,153,0.1) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.teacher-banner h1 { color: var(--text-primary); margin-bottom: 6px; font-size: 1.5rem; }
+.teacher-banner p  { color: var(--text-secondary); font-size: 0.9rem; }
+
+.manage-table-wrap { overflow-x: auto; }
+
+.action-btns { display: flex; gap: 8px; flex-wrap: wrap; }

@@ -1,0 +1,184 @@
+/* ── Welcome Banner ── */
+.welcome-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(135deg, #1a2d4a 0%, #1e3a5f 100%);
+  border: 1px solid rgba(74,144,217,0.25);
+  border-radius: var(--radius-xl);
+  padding: 28px 32px;
+  margin-bottom: 22px;
+  position: relative;
+  overflow: hidden;
+}
+
+.welcome-banner::before {
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: -40px;
+  width: 200px;
+  height: 200px;
+  background: radial-gradient(circle, rgba(74,144,217,0.15) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.welcome-banner h1 { color: var(--text-primary); margin-bottom: 6px; font-size: 1.5rem; }
+.welcome-banner p  { color: var(--text-secondary); font-size: 0.9rem; }
+
+.level-badge {
+  background: rgba(74,144,217,0.15);
+  border: 1px solid rgba(74,144,217,0.4);
+  color: var(--accent);
+  padding: 10px 22px;
+  border-radius: 99px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* ── Quick Stat Row ── */
+.quick-stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border-light);
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+.quick-stat:last-child { border-bottom: none; }
+.quick-stat strong { color: var(--text-primary); }
+
+/* ── XP Guide ── */
+.xp-guide { display: flex; gap: 12px; flex-wrap: wrap; }
+.xp-item {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  font-size: 0.88rem;
+  flex: 1;
+  min-width: 150px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+.xp-item strong { color: var(--green); }
+
+/* ── Course Card ── */
+.course-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  cursor: pointer;
+  transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+  border-left: 3px solid var(--accent);
+}
+.course-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: 0 8px 24px rgba(74,144,217,0.15);
+}
+.course-card h3 { color: var(--text-primary); margin-bottom: 8px; }
+.course-card p  { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 14px; }
+
+/* ── Difficulty Badge ── */
+.difficulty-badge {
+  display: inline-block;
+  padding: 3px 11px;
+  border-radius: 99px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  margin-bottom: 12px;
+  letter-spacing: 0.04em;
+}
+.diff-easy   { background: var(--green-dim);  color: var(--green);  border: 1px solid rgba(52,211,153,0.3); }
+.diff-medium { background: var(--amber-dim);  color: var(--amber);  border: 1px solid rgba(251,191,36,0.3); }
+.diff-hard   { background: var(--rose-dim);   color: var(--rose);   border: 1px solid rgba(248,113,113,0.3); }
+
+/* ── Lesson Item ── */
+.lesson-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  margin-bottom: 10px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+.lesson-item:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+.lesson-icon { font-size: 1.4rem; }
+.lesson-info { flex: 1; }
+.lesson-info h4 { font-size: 0.95rem; color: var(--text-primary); margin-bottom: 3px; }
+.lesson-info p  { color: var(--text-muted); font-size: 0.8rem; }
+
+/* ── Quiz ── */
+.quiz-container { max-width: 680px; margin: 0 auto; }
+.quiz-header { text-align: center; margin-bottom: 24px; }
+.quiz-progress { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 8px; }
+.question-text {
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 22px;
+  line-height: 1.5;
+}
+
+.option-btn {
+  display: block;
+  width: 100%;
+  padding: 13px 18px;
+  margin-bottom: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  text-align: left;
+  cursor: pointer;
+  font-size: 0.92rem;
+  font-family: inherit;
+  color: var(--text-primary);
+  transition: all 0.18s;
+}
+.option-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+.option-btn:disabled { opacity: 0.75; }
+.option-btn.selected { border-color: var(--accent); background: var(--accent-dim); color: var(--accent); }
+.option-btn.correct  { border-color: var(--green);  background: var(--green-dim);  color: var(--green); font-weight: 600; }
+.option-btn.wrong    { border-color: var(--rose);   background: var(--rose-dim);   color: var(--rose);  font-weight: 600; }
+
+/* ── Quiz Result ── */
+.quiz-result { text-align: center; padding: 36px 24px; }
+.result-score { font-size: 3rem; font-weight: 700; color: var(--accent); margin: 14px 0; }
+.result-xp    { font-size: 1.15rem; color: var(--green); margin-bottom: 6px; }
+
+/* ── Leaderboard ── */
+.leaderboard-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 16px;
+  border-radius: var(--radius-md);
+  margin-bottom: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-light);
+  transition: border-color 0.2s;
+}
+.leaderboard-row:hover { border-color: var(--accent); }
+.leaderboard-rank { font-size: 1.3rem; font-weight: 700; width: 44px; text-align: center; }
+.leaderboard-name { flex: 1; font-weight: 600; color: var(--text-primary); }
+.leaderboard-xp   { color: var(--accent); font-weight: 700; font-size: 0.95rem; }
+
+.rank-1 { background: linear-gradient(135deg, rgba(251,191,36,0.12), rgba(251,191,36,0.06)); border-color: rgba(251,191,36,0.3); }
+.rank-2 { background: linear-gradient(135deg, rgba(148,163,184,0.1), rgba(148,163,184,0.05)); border-color: rgba(148,163,184,0.25); }
+.rank-3 { background: linear-gradient(135deg, rgba(205,127,50,0.1), rgba(205,127,50,0.05)); border-color: rgba(205,127,50,0.25); }
