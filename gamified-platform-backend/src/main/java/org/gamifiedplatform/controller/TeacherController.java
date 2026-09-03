@@ -22,6 +22,12 @@ public class TeacherController {
     private final QuizService quizService;
     private final StudentService studentService;
     private final TeacherService teacherService;
+    private final AnalyticsService analyticsService;
+
+    @GetMapping("/analytics")
+    public ResponseEntity<ApiResponse<TeacherAnalyticsDto>> getAnalytics(Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.ok("Teacher analytics fetched", analyticsService.getTeacherAnalytics(auth.getName())));
+    }
 
     @GetMapping("/profile")
     public ResponseEntity<ApiResponse<Teacher>> profile(Authentication auth) {

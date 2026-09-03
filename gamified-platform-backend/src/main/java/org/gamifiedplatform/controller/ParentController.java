@@ -2,10 +2,16 @@ package org.gamifiedplatform.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.gamifiedplatform.dto.*;
-import org.gamifiedplatform.entity.*;
-import org.gamifiedplatform.response.ApiResponse;
 import org.gamifiedplatform.service.ParentService;
+import org.gamifiedplatform.service.AnalyticsService;
+import org.gamifiedplatform.dto.ChangePasswordRequest;
+import org.gamifiedplatform.dto.ParentAnalyticsDto;
+import org.gamifiedplatform.dto.UpdateProfileRequest;
+import org.gamifiedplatform.entity.Parent;
+import org.gamifiedplatform.entity.Progress;
+import org.gamifiedplatform.entity.Student;
+import org.gamifiedplatform.entity.StudentBadge;
+import org.gamifiedplatform.response.ApiResponse;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +25,12 @@ import java.util.Map;
 public class ParentController {
 
     private final ParentService parentService;
+    private final AnalyticsService analyticsService;
+
+    @GetMapping("/analytics")
+    public ResponseEntity<ApiResponse<ParentAnalyticsDto>> getAnalytics(Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.ok("Parent analytics fetched", analyticsService.getParentAnalytics(auth.getName())));
+    }
 
     @GetMapping("/profile")
     public ResponseEntity<ApiResponse<Parent>> profile(Authentication auth) {

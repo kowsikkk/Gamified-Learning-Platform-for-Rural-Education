@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { getLevel, getLevelProgress } from '../utils/helpers';
+import { useTranslation } from '../utils/i18n';
+import AvatarDisplay from './AvatarDisplay';
 import './ProfileModal.css';
 
 /* ── SVG donut chart ── */
@@ -44,16 +46,9 @@ const BarChart = ({ data }) => {
   );
 };
 
-/* ── default user SVG avatar ── */
-const UserAvatar = ({ color }) => (
-  <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" width="36" height="36">
-    <circle cx="20" cy="15" r="7" fill={color} opacity="0.9" />
-    <path d="M6 36c0-7.732 6.268-14 14-14s14 6.268 14 14" stroke={color} strokeWidth="2.5" strokeLinecap="round" fill="none" opacity="0.7" />
-  </svg>
-);
-
 const ProfileModal = ({ onClose }) => {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
+  const { t } = useTranslation();
   const [tab, setTab] = useState('profile');
   const [profile, setProfile] = useState(null);
   const [progress, setProgress] = useState([]);
@@ -85,6 +80,9 @@ const ProfileModal = ({ onClose }) => {
           profileRes = p.data.data;
           setProgress(pr.data.data || []);
           setBadges(b.data.data || []);
+          if (profileRes) {
+            updateUser(profileRes);
+          }
         } else if (role === 'TEACHER') {
           profileRes = (await api.get('/teacher/profile')).data.data;
         } else if (role === 'PARENT') {
@@ -99,7 +97,7 @@ const ProfileModal = ({ onClose }) => {
       }
     };
     fetchAll();
-  }, [role]);
+  }, [role, updateUser]);
 
   const notify = (text, type = 'success') => {
     setMsg({ text, type });
@@ -113,7 +111,9 @@ const ProfileModal = ({ onClose }) => {
         : role === 'TEACHER' ? '/teacher/profile' : '/parent/profile';
       const res = await api.put(ep, editForm);
       setProfile(res.data.data);
-      notify('Profile updated successfully');
+      updateUser(res.data.data);
+      window.dispatchEvent(new CustomEvent('profilechanged', { detail: res.data.data }));
+      notify(t('saveChanges') + ' ✓');
       setTab('profile');
     } catch (e) {
       notify(e.response?.data?.message || 'Update failed', 'error');
@@ -149,7 +149,7 @@ const ProfileModal = ({ onClose }) => {
   const color = roleColor[role] || 'var(--accent)';
 
   const tabs = ['profile', ...(role !== 'ADMIN' ? ['edit', 'password'] : []), ...(role === 'STUDENT' ? ['stats'] : [])];
-  const tabLabel = { profile: 'Profile', edit: 'Edit', password: 'Password', stats: 'Stats' };
+  const tabLabel = { profile: t('profile'), edit: t('edit'), password: t('password'), stats: t('stats') };
 
   const barData = [
     { name: 'Done',   value: completed,       color: 'var(--green)'  },
@@ -162,11 +162,15 @@ const ProfileModal = ({ onClose }) => {
     <div className="pm-overlay" ref={overlayRef} onClick={e => e.target === overlayRef.current && onClose()}>
       <div className="pm-modal">
 
-        {/* header */}
+        {/* header with equipped avatar & frame */}
         <div className="pm-header" style={{ borderBottom: `2px solid ${color}` }}>
-          <div className="pm-avatar" style={{ background: `${color}18`, border: `2px solid ${color}` }}>
-            <UserAvatar color={color} />
-          </div>
+          {role === 'STUDENT' ? (
+            <AvatarDisplay avatar={profile?.avatar || user?.avatar || 'boy'} frame={profile?.profileFrame || user?.profileFrame || 'none'} size={48} />
+          ) : (
+            <div className="pm-avatar" style={{ background: `${color}18`, border: `2px solid ${color}` }}>
+              <span style={{ fontSize: '1.6rem' }}>👤</span>
+            </div>
+          )}
           <div className="pm-header-info">
             <div className="pm-name">{profile?.name || user?.name || '—'}</div>
             <div className="pm-role" style={{ color }}>{role}</div>
@@ -181,11 +185,11 @@ const ProfileModal = ({ onClose }) => {
 
         {/* tabs */}
         <div className="pm-tabs">
-          {tabs.map(t => (
-            <button key={t} className={`pm-tab ${tab === t ? 'active' : ''}`}
-              onClick={() => { setTab(t); setMsg({ text: '', type: '' }); }}
-              style={tab === t ? { borderBottomColor: color, color } : {}}>
-              {tabLabel[t]}
+          {tabs.map(item => (
+            <button key={item} className={`pm-tab ${tab === item ? 'active' : ''}`}
+              onClick={() => { setTab(item); setMsg({ text: '', type: '' }); }}
+              style={tab === item ? { borderBottomColor: color, color } : {}}>
+              {tabLabel[item]}
             </button>
           ))}
         </div>
@@ -198,7 +202,7 @@ const ProfileModal = ({ onClose }) => {
 
         <div className="pm-body">
           {loading ? (
-            <div className="loading" style={{ padding: 40 }}>Loading profile...</div>
+            <div className="loading" style={{ padding: 40 }}>{t('loading')}</div>
           ) : (
 
             /* PROFILE TAB */
@@ -206,7 +210,7 @@ const ProfileModal = ({ onClose }) => {
               <div className="pm-profile-view">
                 {role === 'ADMIN' && (
                   <div className="pm-info-grid">
-                    <InfoRow label="Name"  value="Administrator" />
+                    <InfoRow label={t('profile')}  value="Administrator" />
                     <InfoRow label="Email" value="admin@gmail.com" />
                     <InfoRow label="Role"  value="Platform Admin" color="var(--purple)" />
                   </div>
@@ -214,12 +218,12 @@ const ProfileModal = ({ onClose }) => {
                 {role === 'STUDENT' && (
                   <>
                     <div className="pm-info-grid">
-                      <InfoRow label="School"  value={profile?.school} />
-                      <InfoRow label="Class"   value={profile?.studentClass} />
-                      <InfoRow label="Village" value={profile?.village || '—'} />
+                      <InfoRow label={t('school')}  value={profile?.school} />
+                      <InfoRow label={t('class')}   value={profile?.studentClass} />
+                      <InfoRow label={t('village')} value={profile?.village || '—'} />
                       <InfoRow label="XP"      value={profile?.xp}          color="var(--accent)" />
-                      <InfoRow label="Level"   value={`Level ${level}`}      color="var(--amber)"  />
-                      <InfoRow label="Coins"   value={profile?.coins}        color="var(--amber)"  />
+                      <InfoRow label={t('currentLevel')}   value={`Level ${level}`}      color="var(--amber)"  />
+                      <InfoRow label={t('coins')}   value={profile?.coins}        color="var(--amber)"  />
                     </div>
                     {profile?.parent && (
                       <div className="pm-section">
@@ -231,11 +235,11 @@ const ProfileModal = ({ onClose }) => {
                       </div>
                     )}
                     <div className="pm-section">
-                      <div className="pm-section-title">Badges</div>
+                      <div className="pm-section-title">{t('myBadges')}</div>
                       <div className="pm-badges-row">
                         {badges.length === 0
-                          ? <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No badges earned yet</span>
-                          : badges.map(b => <span key={b.id} className="badge-chip">{b.badge?.badgeName}</span>)
+                          ? <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{t('noBadgesYet')}</span>
+                          : badges.map(b => <span key={b.id} className="badge-chip">🏆 {b.badge?.badgeName}</span>)
                         }
                       </div>
                     </div>
@@ -271,17 +275,17 @@ const ProfileModal = ({ onClose }) => {
                 {role === 'STUDENT' && (
                   <>
                     <div className="form-group">
-                      <label>School</label>
+                      <label>{t('school')}</label>
                       <input value={editForm.school || ''}
                         onChange={e => setEditForm({ ...editForm, school: e.target.value })} />
                     </div>
                     <div className="form-group">
-                      <label>Class</label>
+                      <label>{t('class')}</label>
                       <input value={editForm.studentClass || ''}
                         onChange={e => setEditForm({ ...editForm, studentClass: e.target.value })} />
                     </div>
                     <div className="form-group">
-                      <label>Village</label>
+                      <label>{t('village')}</label>
                       <input value={editForm.village || ''}
                         onChange={e => setEditForm({ ...editForm, village: e.target.value })} />
                     </div>
@@ -303,7 +307,7 @@ const ProfileModal = ({ onClose }) => {
                 )}
                 <button className="btn btn-primary" style={{ width: '100%', marginTop: 8 }}
                   onClick={handleSaveProfile} disabled={saving}>
-                  {saving ? 'Saving...' : 'Save Changes'}
+                  {saving ? t('loading') : t('saveChanges')}
                 </button>
               </div>
             )
@@ -331,7 +335,7 @@ const ProfileModal = ({ onClose }) => {
                 </div>
                 <button className="btn btn-primary" style={{ width: '100%', marginTop: 8 }}
                   onClick={handleChangePassword} disabled={saving}>
-                  {saving ? 'Changing...' : 'Change Password'}
+                  {saving ? t('loading') : 'Change Password'}
                 </button>
               </div>
             )

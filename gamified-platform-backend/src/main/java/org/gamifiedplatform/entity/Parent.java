@@ -27,6 +27,7 @@ public class Parent {
     private String mobile;
     private String relationship;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role = Role.PARENT;

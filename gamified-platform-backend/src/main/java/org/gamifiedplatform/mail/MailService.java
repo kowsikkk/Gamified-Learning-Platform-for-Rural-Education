@@ -21,7 +21,7 @@ public class MailService {
             "Login Credentials:\n" +
             "Username (Email): " + toEmail + "\n" +
             "Temporary Password: " + tempPassword + "\n\n" +
-            "Login at: http://localhost:8080/login\n\n" +
+            "Login at: http://localhost:3000/login\n\n" +
             "Please change your password after first login.\n\n" +
             "Regards,\nGamified Learning Platform Team"
         );

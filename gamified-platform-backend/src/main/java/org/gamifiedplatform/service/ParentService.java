@@ -28,9 +28,7 @@ public class ParentService {
 
     public Student getChildByParentEmail(String parentEmail) {
         Parent parent = getParentByEmail(parentEmail);
-        return studentRepo.findAll().stream()
-                .filter(s -> s.getParent() != null && s.getParent().getParentId().equals(parent.getParentId()))
-                .findFirst()
+        return studentRepo.findByParent_ParentId(parent.getParentId())
                 .orElseThrow(() -> new RuntimeException("No child linked to this parent"));
     }
 
@@ -46,7 +44,7 @@ public class ParentService {
     public void changePassword(String email, ChangePasswordRequest req) {
         Parent parent = getParentByEmail(email);
         if (!encoder.matches(req.getCurrentPassword(), parent.getPassword()))
-            throw new RuntimeException("Current password is incorrect");
+            throw new RuntimeException("Current password is incorrect");    
         parent.setPassword(encoder.encode(req.getNewPassword()));
         parentRepo.save(parent);
     }

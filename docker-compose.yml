@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  mysql-db:
+    image: mysql:8.0
+    container_name: eduquest-mysql
+    restart: always
+    environment:
+      MYSQL_DATABASE: gamifiedplatform
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - eduquest-network
+    healthcheck:
+      test: ["CMD", "mysqladmin" ,"ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # Spring Boot Backend API
+  backend:
+    build:
+      context: ./gamified-platform-backend
+      dockerfile: Dockerfile
+    container_name: eduquest-backend
+    restart: always
+    depends_on:
+      mysql-db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql-db:3306/gamifiedplatform?createDatabaseIfNotExist=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+    networks:
+      - eduquest-network
+
+  # React Frontend + Nginx PWA
+  frontend:
+    build:
+      context: ./gamified-platform-frontend
+      dockerfile: Dockerfile
+    container_name: eduquest-frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "3000:80"
+    networks:
+      - eduquest-network
+
+networks:
+  eduquest-network:
+    driver: bridge
+
+volumes:
+  mysql-data:
+    driver: local

@@ -31,6 +31,9 @@ import AdminContent from './pages/admin/AdminContent';
 import AdminGamification from './pages/admin/AdminGamification';
 import AdminReports from './pages/admin/AdminReports';
 
+import LearningHistoryPage from './pages/student/LearningHistoryPage';
+import VerifyCertificate from './pages/VerifyCertificate';
+
 const Layout = ({ children }) => (
   <>
     <Navbar />
@@ -45,6 +48,8 @@ function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/verify-certificate/:certificateId" element={<VerifyCertificate />} />
+          <Route path="/verify-certificate" element={<VerifyCertificate />} />
 
           {/* Student Routes */}
           <Route path="/student/dashboard" element={
@@ -64,6 +69,9 @@ function App() {
           } />
           <Route path="/student/rewards" element={
             <PrivateRoute role="STUDENT"><Layout><Rewards /></Layout></PrivateRoute>
+          } />
+          <Route path="/student/history" element={
+            <PrivateRoute role="STUDENT"><Layout><LearningHistoryPage /></Layout></PrivateRoute>
           } />
 
           {/* Teacher Routes */}

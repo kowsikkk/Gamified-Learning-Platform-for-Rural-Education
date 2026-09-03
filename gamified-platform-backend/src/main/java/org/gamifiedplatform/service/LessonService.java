@@ -3,6 +3,7 @@ package org.gamifiedplatform.service;
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.dto.LessonRequest;
 import org.gamifiedplatform.entity.Course;
+import org.gamifiedplatform.entity.GameType;
 import org.gamifiedplatform.entity.Lesson;
 import org.gamifiedplatform.repository.CourseRepository;
 import org.gamifiedplatform.repository.LessonRepository;
@@ -24,6 +25,7 @@ public class LessonService {
                 .title(req.getTitle())
                 .description(req.getDescription())
                 .videoUrl(req.getVideoUrl())
+                .gameType(req.getGameType() != null ? req.getGameType() : GameType.BALLOON_POP)
                 .course(course)
                 .build();
         return lessonRepo.save(lesson);

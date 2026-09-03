@@ -1,30 +1,72 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getProfile, getBadges, getProgress } from '../../services/studentService';
+import { useAuth } from '../../context/AuthContext';
 import { getLevel, getLevelProgress } from '../../utils/helpers';
+import { offlineStorage } from '../../utils/offlineStorage';
+import { useTranslation } from '../../utils/i18n';
+import AvatarDisplay from '../../components/AvatarDisplay';
+import StreakWidget from '../../components/StreakWidget';
+import DailyMissionsWidget from '../../components/DailyMissionsWidget';
+import RecommendationsWidget from '../../components/RecommendationsWidget';
 import './Student.css';
 
 const StudentDashboard = () => {
+  const { updateUser } = useAuth();
+  const { t } = useTranslation();
   const [profile, setProfile] = useState(null);
   const [badges, setBadges] = useState([]);
   const [progress, setProgress] = useState([]);
+  const [downloadedCount, setDownloadedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
 
-  useEffect(() => {
-    setLoading(true);
+  const loadDashboardData = useCallback(() => {
+    offlineStorage.getDownloadedLessons().then(l => setDownloadedCount(l.length));
+
     Promise.all([getProfile(), getBadges(), getProgress()])
       .then(([p, b, pr]) => {
-        setProfile(p.data.data);
+        const prof = p.data.data;
+        setProfile(prof);
+        updateUser(prof);
         setBadges(b.data.data || []);
         setProgress(pr.data.data || []);
+        offlineStorage.cacheProfile(prof);
       })
-      .catch(console.error)
+      .catch(async () => {
+        // Offline Fallback: Load from local IndexedDB cache
+        const cached = await offlineStorage.getCachedProfile(localStorage.getItem('userEmail') || '');
+        if (cached) {
+          setProfile(cached);
+          updateUser(cached);
+        }
+      })
       .finally(() => setLoading(false));
-  }, [location.key]);
+  }, [updateUser]);
 
-  if (loading) return <div className="loading">Loading dashboard...</div>;
-  if (!profile) return <div className="loading">Failed to load profile.</div>;
+  useEffect(() => {
+    loadDashboardData();
+
+    const handleSync = () => loadDashboardData();
+    const handleProfileChange = (e) => {
+      if (e.detail) setProfile(e.detail);
+      else loadDashboardData();
+    };
+
+    window.addEventListener('synccompleted', handleSync);
+    window.addEventListener('profilechanged', handleProfileChange);
+    window.addEventListener('offlinelessonschanged', () => {
+      offlineStorage.getDownloadedLessons().then(l => setDownloadedCount(l.length));
+    });
+
+    return () => {
+      window.removeEventListener('synccompleted', handleSync);
+      window.removeEventListener('profilechanged', handleProfileChange);
+    };
+  }, [location.key, loadDashboardData]);
+
+  if (loading) return <div className="loading">{t('loading')}</div>;
+  if (!profile) return <div className="loading">Failed to load profile. Please check connection.</div>;
 
   const level = getLevel(profile.xp);
   const lvlProgress = getLevelProgress(profile.xp);
@@ -32,75 +74,110 @@ const StudentDashboard = () => {
 
   return (
     <div className="page">
-      <div className="welcome-banner">
-        <div>
-          <h1>Welcome back, {profile.name}! 👋</h1>
-          <p>Keep learning and earning XP!</p>
+      {/* Welcome Banner with Avatar */}
+      <div className="welcome-banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <AvatarDisplay avatar={profile.avatar || 'boy'} frame={profile.profileFrame || 'none'} size={56} />
+          <div>
+            <h1 style={{ margin: 0 }}>{t('welcomeBack')}, {profile.name}! 👋</h1>
+            <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)' }}>{t('keepLearning')}</p>
+          </div>
         </div>
-        <div className="level-badge">Level {level}</div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div className="level-badge">{t('currentLevel')} {level}</div>
+          <Link to="/student/rewards" className="btn btn-outline" style={{ padding: '6px 14px', fontSize: '0.82rem' }}>
+            🎁 {t('rewardShop')}
+          </Link>
+        </div>
       </div>
 
-      <div className="grid-4" style={{marginBottom:22}}>
-        <div className="stat-card" style={{borderTop:'3px solid var(--accent)'}}>
-          <div className="stat-value" style={{color:'var(--accent)'}}>⚡ {profile.xp}</div>
-          <div className="stat-label">Total XP</div>
+      {/* Daily Streak Widget */}
+      <StreakWidget onStreakUpdate={loadDashboardData} />
+
+      {/* Key Stats Grid */}
+      <div className="grid-4" style={{ marginBottom: 22 }}>
+        <div className="stat-card" style={{ borderTop: '3px solid var(--accent)' }}>
+          <div className="stat-value" style={{ color: 'var(--accent)' }}>⚡ {profile.xp}</div>
+          <div className="stat-label">{t('totalXp')}</div>
         </div>
-        <div className="stat-card" style={{borderTop:'3px solid var(--amber)'}}>
-          <div className="stat-value" style={{color:'var(--amber)'}}>🏆 {level}</div>
-          <div className="stat-label">Current Level</div>
+        <div className="stat-card" style={{ borderTop: '3px solid var(--amber)' }}>
+          <div className="stat-value" style={{ color: 'var(--amber)' }}>🏆 {level}</div>
+          <div className="stat-label">{t('currentLevel')}</div>
         </div>
-        <div className="stat-card" style={{borderTop:'3px solid var(--green)'}}>
-          <div className="stat-value" style={{color:'var(--green)'}}>🪙 {profile.coins}</div>
-          <div className="stat-label">Coins</div>
+        <div className="stat-card" style={{ borderTop: '3px solid var(--green)' }}>
+          <div className="stat-value" style={{ color: 'var(--green)' }}>🪙 {profile.coins}</div>
+          <div className="stat-label">{t('coins')}</div>
         </div>
-        <div className="stat-card" style={{borderTop:'3px solid var(--rose)'}}>
-          <div className="stat-value" style={{color:'var(--rose)'}}>🏅 {badges.length}</div>
-          <div className="stat-label">Badges</div>
+        <div className="stat-card" style={{ borderTop: '3px solid var(--rose)' }}>
+          <div className="stat-value" style={{ color: 'var(--rose)' }}>🏅 {badges.length}</div>
+          <div className="stat-label">{t('badges')}</div>
         </div>
       </div>
+
+      {/* Daily Missions */}
+      <DailyMissionsWidget onClaimSuccess={loadDashboardData} />
+
+      {/* Feature 2: AI Personalized Learning Recommendations */}
+      <RecommendationsWidget />
 
       <div className="grid-2">
         <div className="card">
-          <h3>Level Progress</h3>
-          <div style={{marginBottom:8,fontSize:'0.88rem',color:'var(--text-muted)'}}>
+          <h3>{t('levelProgress')}</h3>
+          <div style={{ marginBottom: 8, fontSize: '0.88rem', color: 'var(--text-muted)' }}>
             Level {level} → Level {level + 1}
           </div>
           <div className="progress-bar-wrap">
-            <div className="progress-bar-fill" style={{width:`${lvlProgress}%`}} />
+            <div className="progress-bar-fill" style={{ width: `${lvlProgress}%` }} />
           </div>
-          <div style={{textAlign:'right',fontSize:'0.8rem',color:'var(--text-muted)',marginTop:5}}>{lvlProgress}%</div>
+          <div style={{ textAlign: 'right', fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 5 }}>{lvlProgress}%</div>
         </div>
 
         <div className="card">
-          <h3>Quick Stats</h3>
-          <div className="quick-stat"><span>📚 Lessons Completed</span><strong>{completed}</strong></div>
-          <div className="quick-stat"><span>🏫 School</span><strong>{profile.school}</strong></div>
-          <div className="quick-stat"><span>📖 Class</span><strong>{profile.studentClass}</strong></div>
+          <h3>{t('quickStats')}</h3>
+          <div className="quick-stat"><span>📚 {t('lessonsCompleted')}</span><strong>{completed}</strong></div>
+          <div className="quick-stat"><span>💾 {t('cachedLessons')}</span><strong style={{ color: 'var(--accent)' }}>{downloadedCount}</strong></div>
+          <div className="quick-stat"><span>🏫 {t('school')}</span><strong>{profile.school}</strong></div>
+          <div className="quick-stat"><span>📖 {t('class')}</span><strong>{profile.studentClass}</strong></div>
         </div>
       </div>
 
+      {/* Badges Section */}
       <div className="card">
-        <h3>My Badges 🏅</h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <h3 style={{ margin: 0 }}>{t('myBadges')} 🏅</h3>
+          <Link to="/student/rewards" style={{ color: 'var(--accent)', fontSize: '0.85rem', textDecoration: 'none' }}>
+            {t('rewardShop')} →
+          </Link>
+        </div>
         {badges.length === 0 ? (
-          <p style={{color:'var(--text-muted)'}}>No badges yet. Complete quizzes to earn badges!</p>
+          <p style={{ color: 'var(--text-muted)' }}>{t('noBadgesYet')}</p>
         ) : (
-          <div>{badges.map(b => (
-            <span key={b.id} className="badge-chip">🏆 {b.badge?.badgeName}</span>
-          ))}</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {badges.map(b => (
+              <span key={b.id} className="badge-chip">🏆 {b.badge?.badgeName}</span>
+            ))}
+          </div>
         )}
       </div>
 
+      {/* Action shortcuts */}
       <div className="card">
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}}>
-          <h3>Continue Learning</h3>
-          <Link to="/student/courses" className="btn btn-primary" style={{padding:'7px 16px',fontSize:'0.85rem'}}>
-            View All Courses →
-          </Link>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <h3 style={{ margin: 0 }}>{t('continueLearning')}</h3>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <Link to="/student/history" className="btn btn-outline" style={{ padding: '7px 16px', fontSize: '0.85rem' }}>
+              📜 {t('learningTimeline')}
+            </Link>
+            <Link to="/student/courses" className="btn btn-primary" style={{ padding: '7px 16px', fontSize: '0.85rem' }}>
+              {t('viewAllCourses')} →
+            </Link>
+          </div>
         </div>
         <div className="xp-guide">
           <div className="xp-item">✅ Complete Lesson <strong>+50 XP</strong></div>
           <div className="xp-item">🎯 Correct Answer <strong>+20 XP</strong></div>
-          <div className="xp-item">📅 Daily Login <strong>+10 XP</strong></div>
+          <div className="xp-item">📅 Daily Streak <strong>+10 XP</strong></div>
+          <div className="xp-item">🎮 Educational Games <strong>+Coins</strong></div>
         </div>
       </div>
     </div>

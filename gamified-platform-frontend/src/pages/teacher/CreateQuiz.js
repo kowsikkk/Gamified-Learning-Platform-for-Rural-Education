@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createQuiz, getCourses } from '../../services/teacherService';
 import api from '../../services/api';
+import AIQuestionGeneratorModal from '../../components/AIQuestionGeneratorModal';
 
 const CreateQuiz = () => {
   const [form, setForm] = useState({
@@ -13,6 +14,7 @@ const CreateQuiz = () => {
   const [selectedCourse, setSelectedCourse] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [showAiGenModal, setShowAiGenModal] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -47,9 +49,28 @@ const CreateQuiz = () => {
     }
   };
 
+  const selectedCourseObj = courses.find(c => String(c.courseId) === String(selectedCourse));
+
   return (
     <div className="page">
-      <button className="btn btn-outline" style={{marginBottom:16}} onClick={() => navigate('/teacher/dashboard')}>← Back</button>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
+        <button className="btn btn-outline" onClick={() => navigate('/teacher/dashboard')}>← Back</button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{
+            background: 'linear-gradient(135deg, #8b5cf6, #3b82f6)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+            boxShadow: '0 4px 14px rgba(139, 92, 246, 0.3)'
+          }}
+          onClick={() => setShowAiGenModal(true)}
+        >
+          ✨ Generate Questions using AI
+        </button>
+      </div>
+
       <h1>❓ Create Quiz Question</h1>
       <div className="card" style={{maxWidth:600}}>
         <form onSubmit={handleSubmit}>
@@ -97,6 +118,21 @@ const CreateQuiz = () => {
           </button>
         </form>
       </div>
+
+      {/* Feature 3: AI Quiz Question Generator Modal */}
+      {showAiGenModal && (
+        <AIQuestionGeneratorModal
+          isOpen={showAiGenModal}
+          onClose={() => setShowAiGenModal(false)}
+          selectedLessonId={form.lessonId}
+          selectedCourseTitle={selectedCourseObj?.title}
+          onQuestionsSaved={() => {
+            if (form.lessonId) {
+              navigate('/teacher/dashboard');
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

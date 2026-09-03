@@ -28,6 +28,12 @@ public class StudentService {
     private final LessonRepository lessonRepo;
     private final PasswordEncoder encoder;
     private final MailService mailService;
+    private final StreakService streakService;
+    private final MissionService missionService;
+    private final WeeklyChallengeService weeklyChallengeService;
+    private final AchievementService achievementService;
+    private final GameHistoryService gameHistoryService;
+    private final NotificationService notificationService;
 
     @Transactional
     public Student register(StudentRegisterRequest req) {
@@ -56,8 +62,12 @@ public class StudentService {
     }
 
     public Student getProfile(String email) {
-        return studentRepo.findByEmail(email)
+        Student s = studentRepo.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("Student not found"));
+        try {
+            streakService.checkAndUpdateStreak(s);
+        } catch (Exception ignored) {}
+        return s;
     }
 
     @Transactional
@@ -141,6 +151,35 @@ public class StudentService {
                             .bestScore(pct).xpAwarded(newXp).coinsAwarded(newCoins)
                             .completedAt(LocalDateTime.now()).build());
                 }
+
+                // Log game history
+                try {
+                    gameHistoryService.logGamePlay(
+                            student,
+                            lesson,
+                            lesson.getGameType() != null ? lesson.getGameType() : GameType.BALLOON_POP,
+                            pct,
+                            req.getCorrectAnswers() != null ? req.getCorrectAnswers() : 0,
+                            req.getTotalQuestions() != null ? req.getTotalQuestions() : 0,
+                            newXp,
+                            newCoins,
+                            120
+                    );
+                } catch (Exception ignored) {}
+
+                // Notify parent if student has parent linked
+                try {
+                    if (student.getParent() != null && student.getParent().getEmail() != null) {
+                        notificationService.send(
+                                student.getParent().getEmail(),
+                                "PARENT",
+                                "🌟 Lesson Completed by " + student.getName(),
+                                student.getName() + " completed '" + lesson.getTitle() + "' with score " + pct + "% (+" + newXp + " XP)!",
+                                "PARENT_ALERT",
+                                "/parent/dashboard"
+                        );
+                    }
+                } catch (Exception ignored) {}
             });
         }
 
@@ -149,10 +188,19 @@ public class StudentService {
         if (req.getLessonId() != null) {
             int pct = req.getTotalQuestions() > 0
                     ? (req.getCorrectAnswers() * 100 / req.getTotalQuestions()) : 0;
-            checkAndAwardBadges(saved,
-                    req.getCorrectAnswers() != null ? req.getCorrectAnswers() : 0,
-                    req.getTotalQuestions() != null ? req.getTotalQuestions() : 0,
-                    pct);
+            int correct = req.getCorrectAnswers() != null ? req.getCorrectAnswers() : 0;
+            int total = req.getTotalQuestions() != null ? req.getTotalQuestions() : 0;
+
+            checkAndAwardBadges(saved, correct, total, pct);
+
+            try {
+                missionService.trackEvent(saved, "COMPLETE_LESSON", 1);
+                missionService.trackEvent(saved, "WIN_GAMES", 1);
+                missionService.trackEvent(saved, "EARN_XP", req.getXpEarned() != null ? req.getXpEarned() : 0);
+                weeklyChallengeService.trackEvent(saved, "COMPLETE_LESSONS", 1);
+                weeklyChallengeService.trackEvent(saved, "WIN_GAMES", 1);
+                achievementService.evaluateAndAwardAchievements(saved, pct, total, correct);
+            } catch (Exception ignored) {}
         }
 
         return saved;

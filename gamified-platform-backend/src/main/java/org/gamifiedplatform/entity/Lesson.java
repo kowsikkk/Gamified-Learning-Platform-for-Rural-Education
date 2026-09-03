@@ -21,6 +21,11 @@ public class Lesson {
     private String description;
     private String videoUrl;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private GameType gameType = GameType.BALLOON_POP;
+
     @ManyToOne
     @JoinColumn(name = "course_id")
     @JsonIgnoreProperties({"lessons", "teacher"})

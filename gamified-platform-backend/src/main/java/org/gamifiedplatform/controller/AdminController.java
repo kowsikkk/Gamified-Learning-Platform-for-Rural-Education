@@ -2,7 +2,7 @@ package org.gamifiedplatform.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.gamifiedplatform.dto.TeacherRequest;
+import org.gamifiedplatform.dto.*;
 import org.gamifiedplatform.entity.*;
 import org.gamifiedplatform.repository.*;
 import org.gamifiedplatform.response.ApiResponse;
@@ -27,6 +27,13 @@ public class AdminController {
     private final ParentRepository parentRepo;
     private final LessonRepository lessonRepo;
     private final StudentRepository studentRepo;
+    private final AnalyticsService analyticsService;
+
+    // ── Analytics ──────────────────────────────────────────────
+    @GetMapping("/analytics")
+    public ResponseEntity<ApiResponse<AdminAnalyticsDto>> getAnalytics() {
+        return ResponseEntity.ok(ApiResponse.ok("Admin analytics fetched", analyticsService.getAdminAnalytics()));
+    }
 
     // ── Dashboard ──────────────────────────────────────────────
     @GetMapping("/dashboard")

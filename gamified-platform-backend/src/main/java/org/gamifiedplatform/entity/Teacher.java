@@ -26,6 +26,7 @@ public class Teacher {
 
     private String subject;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role = Role.TEACHER;

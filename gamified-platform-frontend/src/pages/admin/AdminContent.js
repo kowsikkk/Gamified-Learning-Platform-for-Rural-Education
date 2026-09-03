@@ -58,7 +58,7 @@ const AdminContent = () => {
               <div style={{ overflowX: 'auto' }}>
                 <table>
                   <thead>
-                    <tr><th>ID</th><th>Title</th><th>Course</th><th>Video</th><th>Actions</th></tr>
+                    <tr><th>ID</th><th>Title</th><th>Course</th><th>Game</th><th>Video</th><th>Actions</th></tr>
                   </thead>
                   <tbody>
                     {filteredLessons.map(l => (
@@ -66,6 +66,11 @@ const AdminContent = () => {
                         <td>{l.lessonId}</td>
                         <td style={{ fontWeight: 600 }}>{l.title}</td>
                         <td>{l.course?.title || '—'}</td>
+                        <td>
+                          <span style={{ color: 'var(--accent)', fontWeight: 600, fontSize: '0.82rem' }}>
+                            {l.gameType ? l.gameType.replace('_', ' ') : '—'}
+                          </span>
+                        </td>
                         <td>
                           {l.videoUrl
                             ? <a href={l.videoUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)' }}>Watch</a>
@@ -77,7 +82,7 @@ const AdminContent = () => {
                       </tr>
                     ))}
                     {filteredLessons.length === 0 && (
-                      <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No lessons found</td></tr>
+                      <tr><td colSpan={6} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>No lessons found</td></tr>
                     )}
                   </tbody>
                 </table>

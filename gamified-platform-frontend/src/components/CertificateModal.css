@@ -1,0 +1,222 @@
+.cert-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(5px);
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.cert-modal {
+  background: var(--bg-surface, #111d30);
+  border: 1px solid var(--border, #1e3352);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 760px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: popIn 0.25s ease;
+}
+
+@keyframes popIn {
+  from { transform: scale(0.92); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.cert-top-bar {
+  padding: 14px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--border, #1e3352);
+}
+
+.cert-top-bar h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--text-primary, #f1f5f9);
+}
+
+.cert-close-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary, #94a3b8);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.cert-frame {
+  padding: 20px;
+  background: #f8fafc;
+  margin: 16px;
+  border-radius: 8px;
+  border: 8px solid #1e3a8a;
+  color: #0f172a;
+  box-shadow: inset 0 0 10px rgba(0,0,0,0.1);
+}
+
+.cert-inner-border {
+  border: 2px solid #d97706;
+  padding: 24px;
+  text-align: center;
+  background: #ffffff;
+  border-radius: 4px;
+}
+
+.cert-org {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #d97706;
+  margin-bottom: 8px;
+}
+
+.cert-headline {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #1e3a8a;
+  margin: 0 0 12px 0;
+  letter-spacing: 0.02em;
+}
+
+.cert-presented {
+  font-size: 0.88rem;
+  color: #64748b;
+  font-style: italic;
+  margin-bottom: 8px;
+}
+
+.cert-student-name {
+  font-size: 1.8rem;
+  font-weight: 800;
+  color: #2563eb;
+  margin-bottom: 10px;
+}
+
+.cert-text {
+  font-size: 0.85rem;
+  color: #334155;
+  max-width: 500px;
+  margin: 0 auto 10px auto;
+  line-height: 1.4;
+}
+
+.cert-course-name {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 8px;
+}
+
+.cert-score-badge {
+  display: inline-block;
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+  padding: 4px 14px;
+  border-radius: 20px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  margin-bottom: 24px;
+}
+
+.cert-footer-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  margin-top: 10px;
+  padding-top: 16px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.cert-meta-col {
+  text-align: left;
+  font-size: 0.8rem;
+  color: #334155;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cert-qr-col {
+  text-align: center;
+}
+
+.cert-qr-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 60px;
+  height: 60px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.cert-sign-col {
+  text-align: right;
+}
+
+.cert-signature-line {
+  border-bottom: 1px solid #94a3b8;
+  width: 140px;
+  margin-left: auto;
+  margin-bottom: 4px;
+}
+
+.cert-teacher-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: #0f172a;
+}
+
+.cert-actions-bar {
+  padding: 16px 20px;
+  display: flex;
+  gap: 12px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--border, #1e3352);
+}
+
+.cert-download-btn {
+  background: linear-gradient(135deg, var(--accent, #3b82f6), #2563eb);
+  color: #ffffff;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.88rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: opacity 0.2s, transform 0.1s;
+}
+
+.cert-download-btn:hover:not(:disabled) {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.cert-download-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cert-copy-link-btn {
+  background: var(--bg-card, #16253d);
+  border: 1px solid var(--border, #1e3352);
+  color: var(--text-primary, #f1f5f9);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: 0.88rem;
+  cursor: pointer;
+}

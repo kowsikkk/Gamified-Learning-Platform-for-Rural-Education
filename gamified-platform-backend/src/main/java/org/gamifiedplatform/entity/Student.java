@@ -44,9 +44,21 @@ public class Student {
     @JsonIgnoreProperties({"password"})
     private Parent parent;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role = Role.STUDENT;
+
+    @Builder.Default
+    private String avatar = "boy";
+
+    @Builder.Default
+    private String theme = "default";
+
+    @Builder.Default
+    private String profileFrame = "none";
+
+    private java.time.LocalDate lastActiveDate;
 
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();

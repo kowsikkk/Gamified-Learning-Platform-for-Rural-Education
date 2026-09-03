@@ -34,14 +34,20 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Public endpoints
                 .requestMatchers("/login", "/student/register", "/leaderboard",
+                    "/api/public/**",
                     "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 // Admin only
                 .requestMatchers("/admin/**").hasRole("ADMIN")
                 // Teacher can also read lessons and courses (needed for CreateQuiz page)
                 .requestMatchers("/student/lessons/**", "/student/courses", "/student/quiz/**")
                     .hasAnyRole("STUDENT", "TEACHER", "ADMIN")
+                // Notifications for all authenticated users
+                .requestMatchers("/notifications/**").authenticated()
                 // Role-based access
                 .requestMatchers("/teacher/**").hasAnyRole("TEACHER", "ADMIN")
+                .requestMatchers("/api/ai/question-generator").hasAnyRole("TEACHER", "ADMIN")
+                .requestMatchers("/api/ai/**").authenticated()
+                .requestMatchers("/api/recommendation/**").authenticated()
                 .requestMatchers("/student/**").hasAnyRole("STUDENT", "ADMIN")
                 .requestMatchers("/parent/**").hasAnyRole("PARENT", "ADMIN")
                 .anyRequest().authenticated()
