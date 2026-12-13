@@ -34,9 +34,16 @@ public class LearningRecommendation {
     private String reason;
 
     private String title;
+    @Column(columnDefinition = "TEXT")
+    private String description;
     private String suggestedGame;
     private String subject;
     private Integer priority;
+    private Double score;
+
+    @Transient
+    @Builder.Default
+    private String source = "SERVER";
 
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();

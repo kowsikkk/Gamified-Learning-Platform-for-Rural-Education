@@ -18,6 +18,13 @@ public class AIChatResponseDto {
     private String studentClass;
     private Long lessonId;
     private String language;
+    private String provider;
+    @Builder.Default
+    private boolean fallbackUsed = false;
+    @Builder.Default
+    private boolean contextGrounded = false;
+    private String embeddingProvider;
+    private List<RetrievedPassageDto> matchedPassages;
     @Builder.Default
     private LocalDateTime timestamp = LocalDateTime.now();
 }

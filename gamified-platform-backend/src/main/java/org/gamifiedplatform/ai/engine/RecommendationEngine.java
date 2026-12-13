@@ -2,168 +2,391 @@ package org.gamifiedplatform.ai.engine;
 
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.entity.*;
-import org.gamifiedplatform.repository.*;
+import org.gamifiedplatform.repository.LessonRepository;
+import org.gamifiedplatform.service.StudentPerformanceService;
+import org.gamifiedplatform.service.StudentPerformanceService.GamePerformance;
+import org.gamifiedplatform.service.StudentPerformanceService.StudentPerformanceSummary;
+import org.gamifiedplatform.service.StudentPerformanceService.SubjectPerformance;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
+/**
+ * Weighted multi-factor personalized learning recommendation engine.
+ *
+ * Normalized component scores in [0.0, 1.0] are combined as:
+ *   score = w_weak * weakTopicFactor
+ *         + w_quiz * quizPerformanceFactor
+ *         + w_comp * completionFactor
+ *         + w_game * gamePerformanceFactor
+ *         + w_rec  * recencyFactor
+ *         + w_prog * progressionFactor
+ *
+ * Missing scores are treated neutrally (never penalized as poor performance),
+ * and already-mastered lessons (bestScore >= masteryThreshold) are excluded from repeated practice.
+ */
 @Component
 @RequiredArgsConstructor
 public class RecommendationEngine {
 
-    private final ProgressRepository progressRepo;
-    private final CourseRepository courseRepo;
+    private final StudentPerformanceService performanceService;
     private final LessonRepository lessonRepo;
-    private final GameHistoryRepository gameHistoryRepo;
+
+    @Value("${ai.rec.weight.weak-topic:0.35}")
+    private double weightWeakTopic = 0.35;
+
+    @Value("${ai.rec.weight.quiz-performance:0.25}")
+    private double weightQuizPerformance = 0.25;
+
+    @Value("${ai.rec.weight.completion:0.15}")
+    private double weightCompletion = 0.15;
+
+    @Value("${ai.rec.weight.game-performance:0.10}")
+    private double weightGamePerformance = 0.10;
+
+    @Value("${ai.rec.weight.recency:0.10}")
+    private double weightRecency = 0.10;
+
+    @Value("${ai.rec.weight.progression:0.05}")
+    private double weightProgression = 0.05;
+
+    @Value("${ai.rec.mastery-threshold:85}")
+    private int masteryThreshold = 85;
 
     public List<LearningRecommendation> computeRecommendations(Student student) {
-        List<LearningRecommendation> list = new ArrayList<>();
-        Long studentId = student.getStudentId();
+        StudentPerformanceSummary perf = performanceService.analyzeStudent(student);
+        List<LearningRecommendation> candidates = new ArrayList<>();
+        Set<Long> selectedLessonIds = new HashSet<>();
+        Set<String> seenKeys = new HashSet<>();
 
-        List<Progress> progressList = progressRepo.findByStudent_StudentId(studentId);
-        List<Course> allCourses = courseRepo.findAll();
-        List<GameHistory> gameHistories = gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(studentId);
-
-        Set<Long> completedLessonIds = progressList.stream()
-                .filter(p -> "COMPLETED".equalsIgnoreCase(p.getStatus()))
-                .map(p -> p.getLesson().getLessonId())
-                .collect(Collectors.toSet());
-
-        // 1. Identify Weak Lessons / Lessons needing Practice (< 70% score) -> PRACTICE_AGAIN
-        List<Progress> weakProgress = progressList.stream()
-                .filter(p -> p.getScore() != null && p.getScore() < 70)
-                .sorted(Comparator.comparingInt(Progress::getScore))
-                .toList();
-
-        for (Progress wp : weakProgress.stream().limit(2).toList()) {
+        // 1. PRACTICE_AGAIN for attempted lessons with effective score < 70%
+        for (Progress wp : perf.weakLessons()) {
             Lesson l = wp.getLesson();
-            String gameName = l.getGameType() != null ? l.getGameType().name() : "BALLOON_POP";
-            list.add(LearningRecommendation.builder()
+            if (l == null || l.getLessonId() == null) continue;
+            Integer effScore = StudentPerformanceService.effectiveScore(wp);
+            if (effScore == null || effScore >= 70) continue;
+
+            GameType gameType = l.getGameType() != null ? l.getGameType() : GameType.BALLOON_POP;
+            GamePerformance gp = perf.gameStats().get(gameType);
+
+            double weakFactor = clamp01((70.0 - effScore) / 70.0);
+            double quizFactor = clamp01((100.0 - effScore) / 100.0);
+            double completionFactor = "COMPLETED".equalsIgnoreCase(wp.getStatus()) ? 0.5 : 1.0;
+            double gameFactor = computeGameFactor(gp);
+            double recencyFactor = computeRecencyFactor(wp.getCompletedAt(), 0.7);
+            double progressionFactor = 0.85;
+
+            double weightedScore = combineNormalized(
+                    weakFactor, quizFactor, completionFactor, gameFactor, recencyFactor, progressionFactor
+            );
+
+            int attempts = perf.attemptCounts().getOrDefault(l.getLessonId(), 1);
+            String subjectTitle = l.getCourse() != null ? l.getCourse().getTitle() : "Core Concepts";
+            String reason = String.format(
+                    "You scored %d%% on %s across %d attempt%s. Revising and practicing with %s can strengthen this chapter.",
+                    effScore, l.getTitle(), attempts, attempts > 1 ? "s" : "", formatGameName(gameType.name())
+            );
+
+            addCandidate(candidates, seenKeys, selectedLessonIds, LearningRecommendation.builder()
                     .student(student)
                     .lesson(l)
                     .recommendationType("PRACTICE_AGAIN")
                     .title("Practice: " + l.getTitle())
-                    .subject(l.getCourse() != null ? l.getCourse().getTitle() : "Subject Mastery")
-                    .suggestedGame(gameName)
-                    .priority(90)
-                    .reason("You scored " + wp.getScore() + "% on " + l.getTitle() + ". Replay with " + formatGameName(gameName) + " to boost your accuracy and earn more coins!")
+                    .description("Targeted practice to improve your quiz score from " + effScore + "% toward mastery.")
+                    .subject(subjectTitle)
+                    .suggestedGame(gameType.name())
+                    .score(roundScore(weightedScore))
+                    .priority((int) Math.round(weightedScore))
+                    .reason(reason)
+                    .source("SERVER")
                     .createdAt(LocalDateTime.now())
                     .build());
         }
 
-        // 2. Identify Next Unlocked Lesson -> NEXT_LESSON
-        boolean foundNext = false;
-        for (Course course : allCourses) {
+        // 2. NEXT_LESSON for incomplete lessons (grade-matched courses prioritized first; missing scores stay neutral)
+        List<Course> orderedCourses = orderCoursesForStudent(perf.allCourses(), student.getStudentClass());
+        for (Course course : orderedCourses) {
             List<Lesson> lessons = course.getLessons();
-            if (lessons != null) {
-                for (Lesson lesson : lessons) {
-                    if (!completedLessonIds.contains(lesson.getLessonId())) {
-                        list.add(LearningRecommendation.builder()
-                                .student(student)
-                                .lesson(lesson)
-                                .recommendationType("NEXT_LESSON")
-                                .title("Continue " + course.getTitle())
-                                .subject(course.getTitle())
-                                .suggestedGame(lesson.getGameType() != null ? lesson.getGameType().name() : "BALLOON_POP")
-                                .priority(95)
-                                .reason("Ready for your next challenge in " + course.getTitle() + "! Complete Lesson: " + lesson.getTitle() + " to level up.")
-                                .createdAt(LocalDateTime.now())
-                                .build());
-                        foundNext = true;
-                        break;
-                    }
+            if (lessons == null) continue;
+            for (Lesson lesson : lessons) {
+                if (!perf.completedLessonIds().contains(lesson.getLessonId())
+                        && !selectedLessonIds.contains(lesson.getLessonId())) {
+                    GameType gameType = lesson.getGameType() != null ? lesson.getGameType() : GameType.BALLOON_POP;
+                    GamePerformance gp = perf.gameStats().get(gameType);
+
+                    // Neutral quiz/weak factors (0.5) when lesson has not been attempted yet
+                    double weightedScore = combineNormalized(
+                            0.50,
+                            0.50,
+                            1.00,
+                            computeGameFactor(gp),
+                            0.60,
+                            1.00
+                    );
+
+                    SubjectPerformance sp = perf.subjectStats().get(course.getCourseId());
+                    String progressContext = (sp != null && sp.totalLessons() > 0)
+                            ? String.format(" (%d of %d lessons completed in %s)", sp.completedLessons(), sp.totalLessons(), course.getTitle())
+                            : "";
+
+                    addCandidate(candidates, seenKeys, selectedLessonIds, LearningRecommendation.builder()
+                            .student(student)
+                            .lesson(lesson)
+                            .recommendationType("NEXT_LESSON")
+                            .title("Next: " + lesson.getTitle())
+                            .description("Continue your learning path in " + course.getTitle() + " via " + formatGameName(gameType.name()) + ".")
+                            .subject(course.getTitle())
+                            .suggestedGame(gameType.name())
+                            .score(roundScore(weightedScore))
+                            .priority((int) Math.round(weightedScore))
+                            .reason("Up next in your curriculum" + progressContext + ". Complete " + lesson.getTitle() + " to keep progressing.")
+                            .source("SERVER")
+                            .createdAt(LocalDateTime.now())
+                            .build());
+                    break;
                 }
             }
-            if (foundNext) break;
         }
 
-        // 3. Recommended Educational Game based on student play history -> SUGGESTED_GAME
-        Map<GameType, Long> gameCounts = gameHistories.stream()
-                .filter(gh -> gh.getGameType() != null)
-                .collect(Collectors.groupingBy(GameHistory::getGameType, Collectors.counting()));
+        // 3. REVISION_LESSON for completed lessons >= 2 days old that are below masteryThreshold
+        for (Progress p : perf.lessonProgressMap().values()) {
+            Lesson l = p.getLesson();
+            if (l == null || selectedLessonIds.contains(l.getLessonId())) continue;
+            if (!"COMPLETED".equalsIgnoreCase(p.getStatus()) || p.getCompletedAt() == null) continue;
+            Integer eff = StudentPerformanceService.effectiveScore(p);
+            if (eff != null && eff >= masteryThreshold) continue; // Do not repeatedly suggest mastered lessons
 
-        // Suggest a game type student has played least or a popular interactive one
-        GameType[] allGameTypes = GameType.values();
-        GameType recommendedGame = allGameTypes[0];
-        long minPlay = Long.MAX_VALUE;
-        for (GameType gt : allGameTypes) {
-            long count = gameCounts.getOrDefault(gt, 0L);
-            if (count < minPlay) {
-                minPlay = count;
-                recommendedGame = gt;
-            }
-        }
+            long daysOld = Duration.between(p.getCompletedAt(), LocalDateTime.now()).toDays();
+            if (daysOld >= 2) {
+                GameType gt = l.getGameType() != null ? l.getGameType() : GameType.BALLOON_POP;
+                double quizFactor = eff != null ? clamp01((100.0 - eff) / 100.0) : 0.4;
+                double recencyFactor = clamp01(daysOld / 7.0);
+                double weightedScore = combineNormalized(0.30, quizFactor, 0.35, 0.40, recencyFactor, 0.50);
 
-        // Find any lesson matching that game type
-        final GameType finalGame = recommendedGame;
-        Optional<Lesson> suggestedGameLesson = lessonRepo.findAll().stream()
-                .filter(l -> l.getGameType() == finalGame)
-                .findFirst();
-
-        if (suggestedGameLesson.isPresent()) {
-            Lesson sgl = suggestedGameLesson.get();
-            list.add(LearningRecommendation.builder()
-                    .student(student)
-                    .lesson(sgl)
-                    .recommendationType("SUGGESTED_GAME")
-                    .title("Play " + formatGameName(finalGame.name()))
-                    .subject(sgl.getCourse() != null ? sgl.getCourse().getTitle() : "Game Challenge")
-                    .suggestedGame(finalGame.name())
-                    .priority(80)
-                    .reason("Try the interactive " + formatGameName(finalGame.name()) + " game in " + sgl.getTitle() + " for a fun brain workout!")
-                    .createdAt(LocalDateTime.now())
-                    .build());
-        }
-
-        // 4. Revision of completed lessons from 3+ days ago -> REVISION_LESSON
-        for (Progress p : progressList) {
-            if ("COMPLETED".equalsIgnoreCase(p.getStatus()) && p.getCompletedAt() != null &&
-                    p.getCompletedAt().isBefore(LocalDateTime.now().minusDays(2))) {
-                list.add(LearningRecommendation.builder()
+                String scoreNote = eff != null ? " (best score: " + eff + "%)" : "";
+                addCandidate(candidates, seenKeys, selectedLessonIds, LearningRecommendation.builder()
                         .student(student)
-                        .lesson(p.getLesson())
+                        .lesson(l)
                         .recommendationType("REVISION_LESSON")
-                        .title("Review: " + p.getLesson().getTitle())
-                        .subject(p.getLesson().getCourse() != null ? p.getLesson().getCourse().getTitle() : "Revision")
-                        .suggestedGame(p.getLesson().getGameType() != null ? p.getLesson().getGameType().name() : "BALLOON_POP")
-                        .priority(75)
-                        .reason("Spaced repetition: Quick 2-minute revision of " + p.getLesson().getTitle() + " to keep concepts crystal clear in your memory.")
+                        .title("Revise: " + l.getTitle())
+                        .description("Spaced-repetition review to keep this chapter fresh.")
+                        .subject(l.getCourse() != null ? l.getCourse().getTitle() : "Revision")
+                        .suggestedGame(gt.name())
+                        .score(roundScore(weightedScore))
+                        .priority((int) Math.round(weightedScore))
+                        .reason(String.format("It has been %d days since you completed %s%s. A quick revision will strengthen long-term retention.",
+                                daysOld, l.getTitle(), scoreNote))
+                        .source("SERVER")
                         .createdAt(LocalDateTime.now())
                         .build());
                 break;
             }
         }
 
-        // 5. If list is small, add default course exploration recommendation -> SUGGESTED_SUBJECT
-        if (list.size() < 3 && !allCourses.isEmpty()) {
-            Course c = allCourses.get(0);
-            if (c.getLessons() != null && !c.getLessons().isEmpty()) {
-                Lesson l = c.getLessons().get(0);
-                list.add(LearningRecommendation.builder()
+        // 4. SUGGESTED_GAME based on least-played / lowest-scoring GameType on non-mastered lessons
+        List<Lesson> allLessons = !orderedCourses.isEmpty()
+                ? orderedCourses.stream().filter(c -> c.getLessons() != null).flatMap(c -> c.getLessons().stream()).toList()
+                : lessonRepo.findAll();
+
+        GamePerformance targetGame = perf.gameStats().values().stream()
+                .min(Comparator.comparingLong(GamePerformance::playCount)
+                        .thenComparingDouble(gp -> gp.averageScore().orElse(50.0)))
+                .orElse(null);
+
+        if (targetGame != null && !allLessons.isEmpty()) {
+            Optional<Lesson> matchingLesson = allLessons.stream()
+                    .filter(l -> l.getGameType() == targetGame.gameType())
+                    .filter(l -> !perf.completedLessonIds().contains(l.getLessonId()))
+                    .filter(l -> !selectedLessonIds.contains(l.getLessonId()))
+                    .findFirst()
+                    .or(() -> allLessons.stream()
+                            .filter(l -> l.getGameType() == targetGame.gameType())
+                            .filter(l -> !isMastered(perf.lessonProgressMap().get(l.getLessonId())))
+                            .filter(l -> !selectedLessonIds.contains(l.getLessonId()))
+                            .findFirst())
+                    .or(() -> allLessons.stream()
+                            .filter(l -> !isMastered(perf.lessonProgressMap().get(l.getLessonId())))
+                            .filter(l -> !selectedLessonIds.contains(l.getLessonId()))
+                            .findFirst());
+
+            if (matchingLesson.isPresent()) {
+                Lesson sgl = matchingLesson.get();
+                GameType chosenGame = sgl.getGameType() != null ? sgl.getGameType() : targetGame.gameType();
+                GamePerformance chosenStats = perf.gameStats().getOrDefault(chosenGame, targetGame);
+                double gameFactor = computeGameFactor(chosenStats);
+                double weightedScore = combineNormalized(0.35, 0.45, 0.70, gameFactor, 0.55, 0.75);
+
+                String reason = chosenStats.playCount() == 0
+                        ? String.format("You have not played %s yet. Try it in %s to diversify your practice.",
+                        formatGameName(chosenGame.name()), sgl.getTitle())
+                        : String.format("You have played %s %d time%s%s. Practice %s to sharpen skills in this format.",
+                        formatGameName(chosenGame.name()),
+                        chosenStats.playCount(),
+                        chosenStats.playCount() > 1 ? "s" : "",
+                        chosenStats.averageScore().isPresent()
+                                ? String.format(" (avg %d%%)", Math.round(chosenStats.averageScore().getAsDouble()))
+                                : "",
+                        sgl.getTitle());
+
+                addCandidate(candidates, seenKeys, selectedLessonIds, LearningRecommendation.builder()
                         .student(student)
-                        .lesson(l)
-                        .recommendationType("SUGGESTED_SUBJECT")
-                        .title("Explore " + c.getTitle())
-                        .subject(c.getTitle())
-                        .suggestedGame("BALLOON_POP")
-                        .priority(70)
-                        .reason("Start your journey into " + c.getTitle() + " with exciting animated games and real-world science stories.")
+                        .lesson(sgl)
+                        .recommendationType("SUGGESTED_GAME")
+                        .title("Play " + formatGameName(chosenGame.name()))
+                        .description("Interactive " + formatGameName(chosenGame.name()) + " challenge for " + sgl.getTitle() + ".")
+                        .subject(sgl.getCourse() != null ? sgl.getCourse().getTitle() : "Interactive Challenge")
+                        .suggestedGame(chosenGame.name())
+                        .score(roundScore(weightedScore))
+                        .priority((int) Math.round(weightedScore))
+                        .reason(reason)
+                        .source("SERVER")
                         .createdAt(LocalDateTime.now())
                         .build());
             }
         }
 
-        return list.stream()
-                .sorted(Comparator.comparingInt(LearningRecommendation::getPriority).reversed())
-                .limit(4)
+        // 5. SUGGESTED_SUBJECT for an under-explored or lowest-completion subject
+        for (SubjectPerformance sp : perf.subjectStats().values()) {
+            Course c = sp.course();
+            if (c.getLessons() == null || c.getLessons().isEmpty()) continue;
+            if (sp.completedLessons() >= sp.totalLessons()) continue;
+
+            Optional<Lesson> starter = c.getLessons().stream()
+                    .filter(l -> !perf.completedLessonIds().contains(l.getLessonId()))
+                    .filter(l -> !selectedLessonIds.contains(l.getLessonId()))
+                    .findFirst();
+            if (starter.isEmpty()) continue;
+
+            Lesson l = starter.get();
+            GameType gt = l.getGameType() != null ? l.getGameType() : GameType.BALLOON_POP;
+            double completionRatio = sp.totalLessons() > 0 ? (double) sp.completedLessons() / sp.totalLessons() : 0.0;
+            double weightedScore = combineNormalized(0.25, 0.45, 1.0 - completionRatio, 0.50, 0.50, 0.70);
+
+            String reason = sp.attemptedQuizzes() == 0
+                    ? String.format("You have not started %s yet (%d lessons available). Begin with %s!",
+                    c.getTitle(), sp.totalLessons(), l.getTitle())
+                    : String.format("You have completed %d of %d lessons in %s%s. Continue exploring with %s.",
+                    sp.completedLessons(), sp.totalLessons(), c.getTitle(),
+                    sp.averageScore().isPresent() ? String.format(" (avg %d%%)", Math.round(sp.averageScore().getAsDouble())) : "",
+                    l.getTitle());
+
+            addCandidate(candidates, seenKeys, selectedLessonIds, LearningRecommendation.builder()
+                    .student(student)
+                    .lesson(l)
+                    .recommendationType("SUGGESTED_SUBJECT")
+                    .title("Explore: " + c.getTitle())
+                    .description("Broaden your subject mastery starting with " + l.getTitle() + ".")
+                    .subject(c.getTitle())
+                    .suggestedGame(gt.name())
+                    .score(roundScore(weightedScore))
+                    .priority((int) Math.round(weightedScore))
+                    .reason(reason)
+                    .source("SERVER")
+                    .createdAt(LocalDateTime.now())
+                    .build());
+            break;
+        }
+
+        return candidates.stream()
+                .sorted(Comparator.comparingDouble((LearningRecommendation r) -> r.getScore() != null ? r.getScore() : 0.0).reversed())
+                .limit(5)
                 .toList();
+    }
+
+    private void addCandidate(List<LearningRecommendation> target,
+                              Set<String> seenKeys,
+                              Set<Long> selectedLessonIds,
+                              LearningRecommendation rec) {
+        Long lessonId = rec.getLesson() != null ? rec.getLesson().getLessonId() : null;
+        String key = rec.getRecommendationType() + ":" + (lessonId != null ? lessonId : rec.getTitle());
+        if (seenKeys.add(key)) {
+            if (lessonId != null) {
+                selectedLessonIds.add(lessonId);
+            }
+            target.add(rec);
+        }
+    }
+
+    private boolean isMastered(Progress p) {
+        if (p == null || !"COMPLETED".equalsIgnoreCase(p.getStatus())) {
+            return false;
+        }
+        Integer eff = StudentPerformanceService.effectiveScore(p);
+        return eff != null && eff >= masteryThreshold;
+    }
+
+    private List<Course> orderCoursesForStudent(List<Course> courses, String studentClass) {
+        if (courses == null || courses.isEmpty()) return List.of();
+        Integer gradeNum = parseGrade(studentClass);
+        if (gradeNum == null) return courses;
+
+        return courses.stream()
+                .sorted(Comparator.comparingInt(c -> c.getGrade() != null && c.getGrade().equals(gradeNum) ? 0 : 1))
+                .toList();
+    }
+
+    private Integer parseGrade(String studentClass) {
+        if (studentClass == null) return null;
+        String digits = studentClass.replaceAll("[^0-9]", "");
+        if (digits.isEmpty()) return null;
+        try {
+            return Integer.parseInt(digits);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private double computeGameFactor(GamePerformance gp) {
+        if (gp == null || gp.playCount() == 0) {
+            return 0.75; // Under-explored game format
+        }
+        return gp.averageScore().isPresent()
+                ? clamp01((100.0 - gp.averageScore().getAsDouble()) / 100.0)
+                : 0.50;
+    }
+
+    private double computeRecencyFactor(LocalDateTime timestamp, double fallbackIfMissing) {
+        if (timestamp == null) return fallbackIfMissing;
+        long days = Math.max(0, Duration.between(timestamp, LocalDateTime.now()).toDays());
+        return clamp01(days / 7.0);
+    }
+
+    private double combineNormalized(double weakTopic,
+                                     double quizPerf,
+                                     double completion,
+                                     double gamePerf,
+                                     double recency,
+                                     double progression) {
+        double weightSum = weightWeakTopic + weightQuizPerformance + weightCompletion
+                + weightGamePerformance + weightRecency + weightProgression;
+        if (weightSum <= 0.0) {
+            weightSum = 1.0;
+        }
+        double raw = (weightWeakTopic * clamp01(weakTopic)
+                + weightQuizPerformance * clamp01(quizPerf)
+                + weightCompletion * clamp01(completion)
+                + weightGamePerformance * clamp01(gamePerf)
+                + weightRecency * clamp01(recency)
+                + weightProgression * clamp01(progression)) / weightSum;
+        return raw * 100.0;
+    }
+
+    private double clamp01(double value) {
+        return Math.max(0.0, Math.min(1.0, value));
+    }
+
+    private double roundScore(double score) {
+        return Math.round(score * 10.0) / 10.0;
     }
 
     private String formatGameName(String raw) {
         if (raw == null) return "Game";
         return Arrays.stream(raw.split("_"))
+                .filter(w -> !w.isEmpty())
                 .map(w -> w.substring(0, 1).toUpperCase() + w.substring(1).toLowerCase())
                 .collect(Collectors.joining(" "));
     }

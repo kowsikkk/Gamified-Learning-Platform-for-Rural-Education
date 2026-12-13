@@ -45,7 +45,7 @@ public class SecurityConfig {
                 .requestMatchers("/notifications/**").authenticated()
                 // Role-based access
                 .requestMatchers("/teacher/**").hasAnyRole("TEACHER", "ADMIN")
-                .requestMatchers("/api/ai/question-generator").hasAnyRole("TEACHER", "ADMIN")
+                .requestMatchers("/api/ai/question-generator/**").hasAnyRole("TEACHER", "ADMIN")
                 .requestMatchers("/api/ai/**").authenticated()
                 .requestMatchers("/api/recommendation/**").authenticated()
                 .requestMatchers("/student/**").hasAnyRole("STUDENT", "ADMIN")

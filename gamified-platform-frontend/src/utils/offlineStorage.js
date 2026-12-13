@@ -1,13 +1,15 @@
 // IndexedDB Storage Layer for Rural Education Offline Learning Mode
 
 const DB_NAME = 'EduQuestOfflineDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORES = {
   LESSONS: 'offline_lessons',
   SYNC_QUEUE: 'offline_sync_queue',
   COURSES: 'offline_courses',
-  PROFILE: 'offline_profile'
+  PROFILE: 'offline_profile',
+  PROGRESS: 'offline_progress',
+  RECOMMENDATIONS: 'offline_recommendations'
 };
 
 const openDB = () => {
@@ -33,6 +35,12 @@ const openDB = () => {
       }
       if (!db.objectStoreNames.contains(STORES.PROFILE)) {
         db.createObjectStore(STORES.PROFILE, { keyPath: 'email' });
+      }
+      if (!db.objectStoreNames.contains(STORES.PROGRESS)) {
+        db.createObjectStore(STORES.PROGRESS, { keyPath: 'lessonId' });
+      }
+      if (!db.objectStoreNames.contains(STORES.RECOMMENDATIONS)) {
+        db.createObjectStore(STORES.RECOMMENDATIONS, { keyPath: 'cacheKey' });
       }
     };
 
@@ -199,6 +207,71 @@ export const offlineStorage = {
       const tx = db.transaction(STORES.COURSES, 'readonly');
       const req = tx.objectStore(STORES.COURSES).getAll();
       req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+  },
+
+  // Progress Cache
+  async cacheProgress(progressList) {
+    if (!Array.isArray(progressList)) return;
+    const db = await openDB();
+    if (!db) return;
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORES.PROGRESS, 'readwrite');
+      const store = tx.objectStore(STORES.PROGRESS);
+      progressList.forEach(p => {
+        const lid = p?.lesson?.lessonId || p?.lessonId;
+        if (lid) {
+          store.put({
+            lessonId: Number(lid),
+            status: p.status,
+            score: p.score,
+            bestScore: p.bestScore,
+            completedAt: p.completedAt,
+            lesson: p.lesson
+          });
+        }
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  },
+
+  async getCachedProgress() {
+    const db = await openDB();
+    if (!db) return [];
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORES.PROGRESS, 'readonly');
+      const req = tx.objectStore(STORES.PROGRESS).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+  },
+
+  // Recommendations Cache
+  async cacheRecommendations(recommendations) {
+    if (!Array.isArray(recommendations)) return;
+    const db = await openDB();
+    if (!db) return;
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORES.RECOMMENDATIONS, 'readwrite');
+      tx.objectStore(STORES.RECOMMENDATIONS).put({
+        cacheKey: 'latest',
+        items: recommendations,
+        cachedAt: Date.now()
+      });
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  },
+
+  async getCachedRecommendations() {
+    const db = await openDB();
+    if (!db) return [];
+    return new Promise((resolve) => {
+      const tx = db.transaction(STORES.RECOMMENDATIONS, 'readonly');
+      const req = tx.objectStore(STORES.RECOMMENDATIONS).get('latest');
+      req.onsuccess = () => resolve(req.result?.items || []);
       req.onerror = () => resolve([]);
     });
   },

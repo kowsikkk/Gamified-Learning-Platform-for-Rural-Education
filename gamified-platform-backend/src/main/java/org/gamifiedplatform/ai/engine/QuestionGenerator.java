@@ -26,4 +26,8 @@ public class QuestionGenerator {
         String prompt = promptBuilder.buildQuestionGenerationPrompt(req);
         return aiProvider.generateQuestions(req, prompt);
     }
+
+    public List<GeneratedQuestionDto> generateWithPrompt(QuestionGenerateRequestDto req, String groundedPrompt) {
+        return aiProvider.generateQuestions(req, groundedPrompt);
+    }
 }

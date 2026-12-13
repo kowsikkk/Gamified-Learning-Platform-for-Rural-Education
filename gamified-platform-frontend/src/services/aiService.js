@@ -11,6 +11,7 @@ export const getRecommendationsByStudentId = (studentId) => api.get(`/api/recomm
 
 // Feature 3: AI Quiz Generator
 export const generateAIQuestions = (data) => api.post('/api/ai/question-generator', data);
+export const approveAIQuestions = (data) => api.post('/api/ai/question-generator/approve', data);
 
 // Feature 4: AI Story Mode
 export const generateAIStory = (data) => api.post('/api/ai/story', data);

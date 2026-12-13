@@ -27,18 +27,26 @@ const StudentDashboard = () => {
     Promise.all([getProfile(), getBadges(), getProgress()])
       .then(([p, b, pr]) => {
         const prof = p.data.data;
+        const progList = pr.data.data || [];
         setProfile(prof);
         updateUser(prof);
         setBadges(b.data.data || []);
-        setProgress(pr.data.data || []);
+        setProgress(progList);
         offlineStorage.cacheProfile(prof);
+        offlineStorage.cacheProgress(progList);
       })
       .catch(async () => {
         // Offline Fallback: Load from local IndexedDB cache
-        const cached = await offlineStorage.getCachedProfile(localStorage.getItem('userEmail') || '');
+        const [cached, cachedProg] = await Promise.all([
+          offlineStorage.getCachedProfile(localStorage.getItem('userEmail') || ''),
+          offlineStorage.getCachedProgress()
+        ]);
         if (cached) {
           setProfile(cached);
           updateUser(cached);
+        }
+        if (cachedProg && cachedProg.length > 0) {
+          setProgress(cachedProg);
         }
       })
       .finally(() => setLoading(false));

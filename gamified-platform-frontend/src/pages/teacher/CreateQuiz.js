@@ -124,6 +124,7 @@ const CreateQuiz = () => {
         <AIQuestionGeneratorModal
           isOpen={showAiGenModal}
           onClose={() => setShowAiGenModal(false)}
+          selectedCourseId={selectedCourse}
           selectedLessonId={form.lessonId}
           selectedCourseTitle={selectedCourseObj?.title}
           onQuestionsSaved={() => {

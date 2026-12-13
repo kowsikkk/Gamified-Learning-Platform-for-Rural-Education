@@ -19,6 +19,9 @@ public class GeneratedQuestionDto {
     private String explanation;
     private String questionType; // MCQ, TRUE_FALSE, FILL_IN_BLANK, SHORT_ANSWER
     private String difficulty;
+    private String provider;
+    @Builder.Default
+    private boolean fallbackUsed = false;
     @Builder.Default
     private Integer xpReward = 20;
 }

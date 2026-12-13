@@ -21,4 +21,7 @@ public class StoryResponseDto {
     private String summary;
     private String classLevel;
     private String language;
+    private String provider;
+    @Builder.Default
+    private boolean fallbackUsed = false;
 }

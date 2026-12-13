@@ -33,8 +33,8 @@ class SyncEngine {
     if (this.isSyncing || !navigator.onLine) return { synced: 0, status: 'offline' };
 
     const token = localStorage.getItem('token');
-    const userStr = localStorage.getItem('user');
-    if (!token || !userStr) return { synced: 0, status: 'unauthenticated' };
+    const role = localStorage.getItem('role');
+    if (!token || !role) return { synced: 0, status: 'unauthenticated' };
 
     try {
       const queue = await offlineStorage.getSyncQueue();
