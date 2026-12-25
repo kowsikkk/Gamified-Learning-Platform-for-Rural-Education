@@ -15,3 +15,6 @@ export const approveAIQuestions = (data) => api.post('/api/ai/question-generator
 
 // Feature 4: AI Story Mode
 export const generateAIStory = (data) => api.post('/api/ai/story', data);
+
+// Safe AI status inspection (never exposes API keys)
+export const getAiStatus = () => api.get('/api/ai/status');

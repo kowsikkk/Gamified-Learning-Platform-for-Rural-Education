@@ -52,7 +52,7 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 // Public endpoints
-                .requestMatchers("/login", "/student/register", "/leaderboard",
+                .requestMatchers("/login", "/student/register", "/leaderboard", "/leaderboard/**",
                     "/api/public/**",
                     "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 // Admin only

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getChildren, getChild, getChildProgress, getChildXp, getChildBadges } from '../../services/parentService';
+import { getChildren, getChild, getChildProgress, getChildXp, getChildBadges, getChildMastery } from '../../services/parentService';
 import { getParentAnalytics } from '../../services/analyticsService';
 import { getLevel, getLevelProgress } from '../../utils/helpers';
 import { useTranslation } from '../../utils/i18n';
@@ -16,6 +16,7 @@ const ParentDashboard = () => {
   const [progress, setProgress] = useState([]);
   const [badges, setBadges] = useState([]);
   const [analytics, setAnalytics] = useState(null);
+  const [mastery, setMastery] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showAiModal, setShowAiModal] = useState(false);
@@ -24,18 +25,20 @@ const ParentDashboard = () => {
     setLoading(true);
     setError('');
     try {
-      const [c, x, p, b, a] = await Promise.all([
+      const [c, x, p, b, a, m] = await Promise.all([
         getChild(studentId),
         getChildXp(studentId),
         getChildProgress(studentId),
         getChildBadges(studentId),
-        getParentAnalytics(studentId)
+        getParentAnalytics(studentId),
+        getChildMastery(studentId).catch(() => ({ data: { data: [] } }))
       ]);
       setChild(c.data.data);
       setXpData(x.data.data);
       setProgress(p.data.data || []);
       setBadges(b.data.data || []);
       setAnalytics(a.data.data || null);
+      setMastery(m.data?.data || []);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to load child learning data.');
     } finally {
@@ -203,6 +206,32 @@ const ParentDashboard = () => {
           ))}
         </div>
       </div>
+
+      {mastery.length > 0 && (
+        <div className="card" style={{ marginBottom: 20 }}>
+          <h3>🧠 Topic Mastery Progress (BKT Estimate)</h3>
+          <p style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: 0, marginBottom: 12 }}>
+            Estimated probability your child has mastered each topic based on verified quiz answers (uses initial configured prior assumptions).
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {mastery.slice(0, 5).map(m => {
+              const pct = Math.round((m.masteryProbability || 0) * 100);
+              const color = pct >= 80 ? 'var(--green)' : pct >= 45 ? '#38bdf8' : 'var(--amber)';
+              return (
+                <div key={m.lessonId} style={{ padding: '10px 12px', background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', fontWeight: 600, marginBottom: 4 }}>
+                    <span>{m.lessonTitle}</span>
+                    <span style={{ color }}>{pct}% Mastery • Next: {m.recommendedDifficulty}</span>
+                  </div>
+                  <div className="progress-bar-wrap" style={{ height: 6 }}>
+                    <div className="progress-bar-fill" style={{ width: `${pct}%`, background: color }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {weeklyProgress.length > 0 && (
         <div className="card" style={{ marginBottom: 20 }}>

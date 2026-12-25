@@ -25,10 +25,21 @@ public class TeacherController {
     private final AnalyticsService analyticsService;
     private final StudentAccessService studentAccessService;
     private final AdaptiveLearningService adaptiveLearningService;
+    private final StudentClusteringService studentClusteringService;
 
     @GetMapping("/analytics")
     public ResponseEntity<ApiResponse<TeacherAnalyticsDto>> getAnalytics(Authentication auth) {
         return ResponseEntity.ok(ApiResponse.ok("Teacher analytics fetched", analyticsService.getTeacherAnalytics(auth.getName())));
+    }
+
+    @GetMapping("/analytics/clusters")
+    public ResponseEntity<ApiResponse<StudentClusteringReportDto>> getStudentClusters(
+            Authentication auth,
+            @RequestParam(required = false) Integer k) {
+        if (studentAccessService.hasRole(auth, "ROLE_ADMIN")) {
+            return ResponseEntity.ok(ApiResponse.ok("Student clusters computed", studentClusteringService.clusterForAdmin(k)));
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Student clusters computed", studentClusteringService.clusterForTeacher(auth.getName(), k)));
     }
 
     @GetMapping("/profile")

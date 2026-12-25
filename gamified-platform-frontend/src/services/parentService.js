@@ -7,3 +7,4 @@ export const getChild         = (studentId) => api.get(`/parent/child${qs(studen
 export const getChildProgress = (studentId) => api.get(`/parent/child/progress${qs(studentId)}`);
 export const getChildXp       = (studentId) => api.get(`/parent/child/xp${qs(studentId)}`);
 export const getChildBadges   = (studentId) => api.get(`/parent/child/badges${qs(studentId)}`);
+export const getChildMastery  = (studentId) => api.get(`/parent/child/mastery${qs(studentId)}`);

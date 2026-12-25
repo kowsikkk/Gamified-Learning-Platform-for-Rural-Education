@@ -30,11 +30,11 @@ import java.util.stream.Collectors;
  * and already-mastered lessons (bestScore >= masteryThreshold) are excluded from repeated practice.
  */
 @Component
-@RequiredArgsConstructor
 public class RecommendationEngine {
 
     private final StudentPerformanceService performanceService;
     private final LessonRepository lessonRepo;
+    private final CollaborativeFilteringService collaborativeFilteringService;
 
     @Value("${ai.rec.weight.weak-topic:0.35}")
     private double weightWeakTopic = 0.35;
@@ -57,11 +57,56 @@ public class RecommendationEngine {
     @Value("${ai.rec.mastery-threshold:85}")
     private int masteryThreshold = 85;
 
+    @Value("${collab.hybrid.weighted-weight:0.75}")
+    private double hybridWeightedWeight = 0.75;
+
+    @Value("${collab.hybrid.collab-weight:0.25}")
+    private double hybridCollabWeight = 0.25;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RecommendationEngine(StudentPerformanceService performanceService,
+                                LessonRepository lessonRepo,
+                                CollaborativeFilteringService collaborativeFilteringService) {
+        this.performanceService = performanceService;
+        this.lessonRepo = lessonRepo;
+        this.collaborativeFilteringService = collaborativeFilteringService;
+    }
+
+    /** Convenience constructor for unit tests without collaborative filtering bean. */
+    public RecommendationEngine(StudentPerformanceService performanceService,
+                                LessonRepository lessonRepo) {
+        this(performanceService, lessonRepo, null);
+    }
+
     public List<LearningRecommendation> computeRecommendations(Student student) {
         StudentPerformanceSummary perf = performanceService.analyzeStudent(student);
         List<LearningRecommendation> candidates = new ArrayList<>();
         Set<Long> selectedLessonIds = new HashSet<>();
         Set<String> seenKeys = new HashSet<>();
+
+        boolean isColdStart = perf.lessonProgressMap().isEmpty() && perf.completedLessonIds().isEmpty();
+        Integer studentGrade = parseGrade(student.getStudentClass());
+
+        // Grade-eligible lesson set for rule-based eligibility filtering and collaborative filtering
+        List<Course> orderedCourses = orderCoursesForStudent(perf.allCourses(), student.getStudentClass());
+        Set<Long> eligibleLessonIds = new HashSet<>();
+        Map<Long, Lesson> eligibleLessonLookup = new LinkedHashMap<>();
+        for (Course c : orderedCourses) {
+            boolean gradeAllowed = studentGrade == null || c.getGrade() == null || c.getGrade().equals(studentGrade);
+            if (!gradeAllowed || c.getLessons() == null) continue;
+            for (Lesson l : c.getLessons()) {
+                if (l.getLessonId() != null) {
+                    eligibleLessonIds.add(l.getLessonId());
+                    eligibleLessonLookup.put(l.getLessonId(), l);
+                }
+            }
+        }
+
+        // Compute user-based Collaborative Filtering scores (privacy-safe; empty for cold-start students)
+        Map<Long, CollaborativeFilteringService.CollaborativePrediction> cfPredictions =
+                (!isColdStart && collaborativeFilteringService != null)
+                        ? collaborativeFilteringService.predictLessonRelevance(student, perf.completedLessonIds(), eligibleLessonIds)
+                        : Map.of();
 
         // 1. PRACTICE_AGAIN for attempted lessons with effective score < 70%
         for (Progress wp : perf.weakLessons()) {
@@ -101,14 +146,14 @@ public class RecommendationEngine {
                     .suggestedGame(gameType.name())
                     .score(roundScore(weightedScore))
                     .priority((int) Math.round(weightedScore))
+                    .recommendationSource("WEIGHTED_SCORING")
                     .reason(reason)
                     .source("SERVER")
                     .createdAt(LocalDateTime.now())
                     .build());
         }
 
-        // 2. NEXT_LESSON for incomplete lessons (grade-matched courses prioritized first; missing scores stay neutral)
-        List<Course> orderedCourses = orderCoursesForStudent(perf.allCourses(), student.getStudentClass());
+        // 2. NEXT_LESSON (Rule-based cold-start / prerequisite progression blended with Collaborative Filtering)
         for (Course course : orderedCourses) {
             List<Lesson> lessons = course.getLessons();
             if (lessons == null) continue;
@@ -128,6 +173,18 @@ public class RecommendationEngine {
                             1.00
                     );
 
+                    CollaborativeFilteringService.CollaborativePrediction cf = cfPredictions.get(lesson.getLessonId());
+                    double finalScore = weightedScore;
+                    String recSource = isColdStart ? "RULE_BASED_COLD_START" : "WEIGHTED_SCORING";
+                    Double cfScore = null;
+                    String cfNote = "";
+                    if (cf != null) {
+                        cfScore = cf.predictedRelevanceScore();
+                        finalScore = blendHybridScore(weightedScore, cfScore);
+                        recSource = "HYBRID_CF_WEIGHTED";
+                        cfNote = " Similar learners also found this lesson helpful.";
+                    }
+
                     SubjectPerformance sp = perf.subjectStats().get(course.getCourseId());
                     String progressContext = (sp != null && sp.totalLessons() > 0)
                             ? String.format(" (%d of %d lessons completed in %s)", sp.completedLessons(), sp.totalLessons(), course.getTitle())
@@ -141,9 +198,14 @@ public class RecommendationEngine {
                             .description("Continue your learning path in " + course.getTitle() + " via " + formatGameName(gameType.name()) + ".")
                             .subject(course.getTitle())
                             .suggestedGame(gameType.name())
-                            .score(roundScore(weightedScore))
-                            .priority((int) Math.round(weightedScore))
-                            .reason("Up next in your curriculum" + progressContext + ". Complete " + lesson.getTitle() + " to keep progressing.")
+                            .score(roundScore(finalScore))
+                            .collaborativeScore(cfScore)
+                            .recommendationSource(recSource)
+                            .priority((int) Math.round(finalScore))
+                            .reason((isColdStart
+                                    ? "Recommended starter lesson for your grade level"
+                                    : "Up next in your curriculum")
+                                    + progressContext + ". Complete " + lesson.getTitle() + " to keep progressing." + cfNote)
                             .source("SERVER")
                             .createdAt(LocalDateTime.now())
                             .build());
@@ -151,6 +213,39 @@ public class RecommendationEngine {
                 }
             }
         }
+
+        // 2b. Collaborative Filtering candidate lessons (hybrid-scored unfinished eligible lessons)
+        cfPredictions.values().stream()
+                .sorted(Comparator.comparingDouble(CollaborativeFilteringService.CollaborativePrediction::predictedRelevanceScore).reversed())
+                .limit(2)
+                .forEach(cf -> {
+                    Lesson l = eligibleLessonLookup.get(cf.lessonId());
+                    if (l == null || perf.completedLessonIds().contains(l.getLessonId()) || selectedLessonIds.contains(l.getLessonId())) {
+                        return;
+                    }
+                    GameType gt = l.getGameType() != null ? l.getGameType() : GameType.BALLOON_POP;
+                    double weightedBase = combineNormalized(0.50, 0.50, 0.90, computeGameFactor(perf.gameStats().get(gt)), 0.55, 0.85);
+                    double hybrid = blendHybridScore(weightedBase, cf.predictedRelevanceScore());
+                    String subjectTitle = l.getCourse() != null ? l.getCourse().getTitle() : "Recommended Course";
+                    addCandidate(candidates, seenKeys, selectedLessonIds, LearningRecommendation.builder()
+                            .student(student)
+                            .lesson(l)
+                            .recommendationType("NEXT_LESSON")
+                            .title("Peer Pick: " + l.getTitle())
+                            .description("Hybrid recommendation blending your weighted score with similar learners' patterns.")
+                            .subject(subjectTitle)
+                            .suggestedGame(gt.name())
+                            .score(roundScore(hybrid))
+                            .collaborativeScore(cf.predictedRelevanceScore())
+                            .recommendationSource("HYBRID_CF_WEIGHTED")
+                            .priority((int) Math.round(hybrid))
+                            .reason(String.format(
+                                    "Students with similar learning patterns completed %s successfully (collaborative relevance %.0f%%; privacy-preserving aggregate).",
+                                    l.getTitle(), cf.predictedRelevanceScore()))
+                            .source("SERVER")
+                            .createdAt(LocalDateTime.now())
+                            .build());
+                });
 
         // 3. REVISION_LESSON for completed lessons >= 2 days old that are below masteryThreshold
         for (Progress p : perf.lessonProgressMap().values()) {
@@ -373,6 +468,12 @@ public class RecommendationEngine {
                 + weightRecency * clamp01(recency)
                 + weightProgression * clamp01(progression)) / weightSum;
         return raw * 100.0;
+    }
+
+    private double blendHybridScore(double weightedScore, double collaborativeScore) {
+        double wSum = hybridWeightedWeight + hybridCollabWeight;
+        if (wSum <= 0.0) return weightedScore;
+        return (hybridWeightedWeight * weightedScore + hybridCollabWeight * collaborativeScore) / wSum;
     }
 
     private double clamp01(double value) {

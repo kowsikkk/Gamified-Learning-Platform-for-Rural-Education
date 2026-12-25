@@ -89,6 +89,7 @@ public class PromptBuilder {
                 ? req.getSubject()
                 : (lesson != null && lesson.getCourse() != null ? lesson.getCourse().getTitle() : "General");
         String chapter = lesson != null && lesson.getTitle() != null ? lesson.getTitle() : req.getTopic();
+        boolean isTamil = "ta".equalsIgnoreCase(req.getLanguage());
 
         StringBuilder sb = new StringBuilder();
         sb.append("You are an expert rural school curriculum quiz author.\n");
@@ -97,6 +98,7 @@ public class PromptBuilder {
         sb.append("Target Grade: Class ").append(studentClass).append("\n");
         sb.append("Difficulty: ").append(difficulty).append("\n");
         sb.append("Question Type: ").append(qType).append("\n");
+        sb.append("Language: ").append(isTamil ? "Tamil (தமிழ்) with clear English scientific/technical terms in brackets when helpful" : "Simple English").append("\n");
         sb.append("Exact Number of Questions: ").append(count).append("\n\n");
 
         if (lesson != null && lesson.getDescription() != null && !lesson.getDescription().isBlank()) {
@@ -108,12 +110,24 @@ public class PromptBuilder {
             sb.append("Generate age-appropriate curriculum questions strictly on the specified topic without unsupported trivia.\n\n");
         }
 
-        sb.append("STRICT OUTPUT REQUIREMENTS:\n");
-        sb.append("1. Return ONLY a valid JSON array of ").append(count).append(" objects.\n");
-        sb.append("2. Each object must have: question, option1, option2, option3, option4, correctAnswer, explanation, questionType, difficulty, xpReward.\n");
-        sb.append("3. For MCQ: provide 4 distinct options (option1..option4) and correctAnswer MUST match one option exactly.\n");
-        sb.append("4. For TRUE_FALSE: set option1=\"True\", option2=\"False\", option3=\"\", option4=\"\", and correctAnswer=\"True\" or \"False\".\n");
-        sb.append("5. No duplicate questions.\n");
+        sb.append("STRICT JSON SCHEMA & QUALITY REQUIREMENTS:\n");
+        sb.append("1. Return ONLY a valid JSON array of ").append(count).append(" objects (no markdown prose).\n");
+        sb.append("2. Each object MUST contain ONLY: question, option1, option2, option3, option4, correctAnswer, explanation, questionType, difficulty, xpReward.\n");
+        sb.append("3. Provide plausible, educational distractors appropriate for Class ").append(studentClass).append(".\n");
+        sb.append("4. For MCQ: provide 4 distinct non-empty options (option1..option4) and correctAnswer MUST match one option exactly.\n");
+        sb.append("5. For TRUE_FALSE: set option1=\"True\", option2=\"False\", option3=\"\", option4=\"\", and correctAnswer=\"True\" or \"False\".\n");
+        sb.append("6. difficulty must be one of EASY, MEDIUM, HARD; xpReward must be an integer between 5 and 100.\n");
+        sb.append("7. No duplicate questions, no HTML/script tags, and include a clear educational explanation for every answer.\n");
+        return sb.toString();
+    }
+
+    public String buildSchemaRepairPrompt(String basePrompt, java.util.List<String> validationErrors) {
+        StringBuilder sb = new StringBuilder(basePrompt);
+        sb.append("\n\nPREVIOUS OUTPUT FAILED JSON SCHEMA VALIDATION. FIX THESE EXACT ERRORS:\n");
+        for (int i = 0; i < Math.min(validationErrors.size(), 6); i++) {
+            sb.append("- ").append(validationErrors.get(i)).append("\n");
+        }
+        sb.append("Return ONLY strictly valid JSON matching the required schema and no extra properties.");
         return sb.toString();
     }
 

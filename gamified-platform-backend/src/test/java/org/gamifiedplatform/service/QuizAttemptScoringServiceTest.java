@@ -35,6 +35,7 @@ class QuizAttemptScoringServiceTest {
     @Mock private WeeklyChallengeService weeklyChallengeService;
     @Mock private AchievementService achievementService;
     @Mock private NotificationService notificationService;
+    @Mock private BayesianKnowledgeTracingService bktService;
 
     @InjectMocks
     private QuizAttemptScoringService scoringService;
@@ -88,6 +89,7 @@ class QuizAttemptScoringServiceTest {
         assertEquals(20, res.getXpAwarded());
         assertEquals(2, res.getCoinsAwarded());
         verify(rewardLedgerService, times(1)).applyReward(eq(student), eq("ATTEMPT:att-1"), eq("ONLINE"), eq("att-1"), eq(20), eq(2), anyString());
+        verify(bktService, times(1)).recordAttemptObservations(eq(student), eq(lesson), eq("att-1"), eq(List.of(true, false)));
     }
 
     @Test
@@ -102,7 +104,7 @@ class QuizAttemptScoringServiceTest {
         assertEquals("DUPLICATE_IGNORED", res.getStatus());
         assertEquals(0, res.getXpAwarded());
         assertEquals(0, res.getCoinsAwarded());
-        verifyNoInteractions(rewardLedgerService, gameHistoryService, missionService, weeklyChallengeService, achievementService);
+        verifyNoInteractions(rewardLedgerService, gameHistoryService, missionService, weeklyChallengeService, achievementService, bktService);
     }
 
     @Test
@@ -119,6 +121,6 @@ class QuizAttemptScoringServiceTest {
 
         assertEquals("CONFLICT_SERVER_WON", res.getStatus());
         assertEquals(0, res.getXpAwarded());
-        verifyNoInteractions(rewardLedgerService, gameHistoryService, missionService, weeklyChallengeService, achievementService, notificationService);
+        verifyNoInteractions(rewardLedgerService, gameHistoryService, missionService, weeklyChallengeService, achievementService, notificationService, bktService);
     }
 }

@@ -9,9 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +23,7 @@ class AdaptiveLearningServiceTest {
     @Mock private CourseRepository courseRepo;
     @Mock private ProgressRepository progressRepo;
     @Mock private GameHistoryRepository gameHistoryRepo;
+    @Mock private BayesianKnowledgeTracingService bktService;
 
     @InjectMocks
     private AdaptiveLearningService adaptiveService;
@@ -37,10 +36,6 @@ class AdaptiveLearningServiceTest {
 
     @BeforeEach
     void setUp() {
-        ReflectionTestUtils.setField(adaptiveService, "masteryThreshold", 85.0);
-        ReflectionTestUtils.setField(adaptiveService, "strugglingThreshold", 60.0);
-        ReflectionTestUtils.setField(adaptiveService, "varianceThreshold", 25.0);
-
         student = Student.builder().studentId(1L).name("Kavi").studentClass("5").build();
         mediumCourse = Course.builder().courseId(1L).title("Math Medium").difficulty("MEDIUM").grade(5).build();
         easyCourse = Course.builder().courseId(2L).title("Math Basics").difficulty("EASY").grade(5).build();
@@ -50,32 +45,39 @@ class AdaptiveLearningServiceTest {
     }
 
     @Test
-    void strugglingStudent_StepsDownToEasyWithExplanationAndRealAlternative() {
+    void coldStartPrior_StartsWithEasyFoundation() {
+        StudentKnowledgeState prior = StudentKnowledgeState.builder()
+                .topicKey("LESSON:10").masteryProbability(0.25).pInit(0.25).pLearn(0.15).pGuess(0.20).pSlip(0.10)
+                .observationCount(0).parameterSource("CONFIGURED_PRIOR").build();
         when(lessonRepo.findById(10L)).thenReturn(Optional.of(mediumLesson));
-        when(gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(1L)).thenReturn(List.of(
-                GameHistory.builder().lesson(mediumLesson).score(40).playedAt(LocalDateTime.now()).build(),
-                GameHistory.builder().lesson(mediumLesson).score(50).playedAt(LocalDateTime.now().minusDays(1)).build()
-        ));
+        when(bktService.getOrDefaultState(student, mediumLesson)).thenReturn(prior);
+        when(bktService.selectDifficulty(0.25, 0)).thenReturn("EASY");
+        when(bktService.selectAction(0.25, 0)).thenReturn("START_FOUNDATION");
+        when(gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(1L)).thenReturn(List.of());
         when(progressRepo.findByStudent_StudentIdAndLesson_LessonId(1L, 10L)).thenReturn(List.of());
         when(courseRepo.findByGrade(5)).thenReturn(List.of(mediumCourse, easyCourse));
 
         AdaptiveRecommendationDto rec = adaptiveService.evaluateForLesson(student, 10L);
 
+        assertEquals("BKT", rec.getAlgorithm());
         assertEquals("EASY", rec.getRecommendedDifficulty());
-        assertEquals("PRACTICE_EASIER", rec.getAction());
-        assertFalse(rec.isMasteryAchieved());
-        assertTrue(rec.getExplanation().contains("45.0%"));
+        assertEquals("START_FOUNDATION", rec.getAction());
+        assertEquals("CONFIGURED_PRIOR", rec.getParameterSource());
+        assertEquals(0.25, rec.getMasteryProbability());
         assertEquals(1, rec.getAlternativePractice().size());
-        assertEquals(20L, rec.getAlternativePractice().get(0).get("lessonId"));
     }
 
     @Test
-    void masteredStudent_AdvancesToHard() {
+    void highBktMastery_AdvancesToHard() {
+        StudentKnowledgeState mastered = StudentKnowledgeState.builder()
+                .topicKey("LESSON:10").masteryProbability(0.91).pInit(0.25).pLearn(0.15).pGuess(0.20).pSlip(0.10)
+                .observationCount(4).parameterSource("CONFIGURED_PRIOR").build();
         when(lessonRepo.findById(10L)).thenReturn(Optional.of(mediumLesson));
-        when(gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(1L)).thenReturn(List.of(
-                GameHistory.builder().lesson(mediumLesson).score(92).playedAt(LocalDateTime.now()).build(),
-                GameHistory.builder().lesson(mediumLesson).score(88).playedAt(LocalDateTime.now().minusDays(1)).build()
-        ));
+        when(bktService.getOrDefaultState(student, mediumLesson)).thenReturn(mastered);
+        when(bktService.selectDifficulty(0.91, 4)).thenReturn("HARD");
+        when(bktService.selectAction(0.91, 4)).thenReturn("ADVANCE_CHALLENGE");
+        when(bktService.getMasteryThreshold()).thenReturn(0.80);
+        when(gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(1L)).thenReturn(List.of());
         when(progressRepo.findByStudent_StudentIdAndLesson_LessonId(1L, 10L)).thenReturn(List.of());
         when(courseRepo.findByGrade(5)).thenReturn(List.of(mediumCourse));
 
@@ -84,23 +86,29 @@ class AdaptiveLearningServiceTest {
         assertEquals("HARD", rec.getRecommendedDifficulty());
         assertEquals("ADVANCE_CHALLENGE", rec.getAction());
         assertTrue(rec.isMasteryAchieved());
-        assertTrue(rec.getAlternativePractice().isEmpty()); // Never fabricates fake lessons
+        assertTrue(rec.getAlternativePractice().isEmpty());
     }
 
     @Test
-    void inconsistentStudent_RevisesCurrentDifficulty() {
+    void lowBktMastery_RecommendsEasyGuidedPractice() {
+        StudentKnowledgeState low = StudentKnowledgeState.builder()
+                .topicKey("LESSON:10").masteryProbability(0.21).pInit(0.25).pLearn(0.15).pGuess(0.20).pSlip(0.10)
+                .observationCount(3).parameterSource("CONFIGURED_PRIOR").build();
         when(lessonRepo.findById(10L)).thenReturn(Optional.of(mediumLesson));
-        when(gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(1L)).thenReturn(List.of(
-                GameHistory.builder().lesson(mediumLesson).score(95).playedAt(LocalDateTime.now()).build(),
-                GameHistory.builder().lesson(mediumLesson).score(45).playedAt(LocalDateTime.now().minusDays(1)).build()
-        ));
+        when(bktService.getOrDefaultState(student, mediumLesson)).thenReturn(low);
+        when(bktService.selectDifficulty(0.21, 3)).thenReturn("EASY");
+        when(bktService.selectAction(0.21, 3)).thenReturn("PRACTICE_EASIER");
+        when(bktService.getDevelopingThreshold()).thenReturn(0.45);
+        when(bktService.getMasteryThreshold()).thenReturn(0.80);
+        when(gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(1L)).thenReturn(List.of());
         when(progressRepo.findByStudent_StudentIdAndLesson_LessonId(1L, 10L)).thenReturn(List.of());
-        when(courseRepo.findByGrade(5)).thenReturn(List.of(mediumCourse));
+        when(courseRepo.findByGrade(5)).thenReturn(List.of(mediumCourse, easyCourse));
 
         AdaptiveRecommendationDto rec = adaptiveService.evaluateForLesson(student, 10L);
 
-        assertEquals("MEDIUM", rec.getRecommendedDifficulty());
-        assertEquals("MAINTAIN_AND_REVISE", rec.getAction());
-        assertEquals(50.0, rec.getScoreVariance());
+        assertEquals("EASY", rec.getRecommendedDifficulty());
+        assertEquals("PRACTICE_EASIER", rec.getAction());
+        assertFalse(rec.isMasteryAchieved());
+        assertEquals(20L, rec.getAlternativePractice().get(0).get("lessonId"));
     }
 }

@@ -28,11 +28,18 @@ public class AdminController {
     private final LessonRepository lessonRepo;
     private final StudentRepository studentRepo;
     private final AnalyticsService analyticsService;
+    private final StudentClusteringService studentClusteringService;
 
     // ── Analytics ──────────────────────────────────────────────
     @GetMapping("/analytics")
     public ResponseEntity<ApiResponse<AdminAnalyticsDto>> getAnalytics() {
         return ResponseEntity.ok(ApiResponse.ok("Admin analytics fetched", analyticsService.getAdminAnalytics()));
+    }
+
+    @GetMapping("/analytics/clusters")
+    public ResponseEntity<ApiResponse<StudentClusteringReportDto>> getStudentClusters(
+            @RequestParam(required = false) Integer k) {
+        return ResponseEntity.ok(ApiResponse.ok("Platform student clusters computed", studentClusteringService.clusterForAdmin(k)));
     }
 
     // ── Dashboard ──────────────────────────────────────────────

@@ -20,4 +20,15 @@ public class AdaptiveRecommendationDto {
     private boolean masteryAchieved;
     private String explanation;
     private List<Map<String, Object>> alternativePractice;
+    // Probabilistic Bayesian Knowledge Tracing (BKT) fields
+    @Builder.Default
+    private String algorithm = "BKT";
+    private String topicKey;
+    private Double masteryProbability; // P(L_t) in [0, 1]
+    private Double pInit;              // P(L_0)
+    private Double pLearn;             // P(T)
+    private Double pGuess;             // P(G)
+    private Double pSlip;              // P(S)
+    private Integer observationCount;
+    private String parameterSource;    // CONFIGURED_PRIOR (initial assumption, not corpus-fitted)
 }

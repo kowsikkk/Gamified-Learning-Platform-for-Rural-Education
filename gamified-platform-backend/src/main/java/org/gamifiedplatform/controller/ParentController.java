@@ -2,6 +2,7 @@ package org.gamifiedplatform.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.gamifiedplatform.service.AdaptiveLearningService;
 import org.gamifiedplatform.service.ParentService;
 import org.gamifiedplatform.service.AnalyticsService;
 import org.gamifiedplatform.dto.ChangePasswordRequest;
@@ -26,6 +27,15 @@ public class ParentController {
 
     private final ParentService parentService;
     private final AnalyticsService analyticsService;
+    private final AdaptiveLearningService adaptiveLearningService;
+
+    @GetMapping("/child/mastery")
+    public ResponseEntity<ApiResponse<List<org.gamifiedplatform.dto.AdaptiveRecommendationDto>>> getChildMastery(
+            Authentication auth,
+            @RequestParam(required = false) Long studentId) {
+        Student child = parentService.getChildByParentEmail(auth.getName(), studentId);
+        return ResponseEntity.ok(ApiResponse.ok("Child mastery summary fetched", adaptiveLearningService.getOverviewForStudent(child)));
+    }
 
     @GetMapping("/analytics")
     public ResponseEntity<ApiResponse<ParentAnalyticsDto>> getAnalytics(

@@ -92,7 +92,7 @@ class GeminiAIProviderTest {
                       "content": {
                         "parts": [
                           {
-                            "text": "```json\\n{\\"title\\":\\"Sunny Leaf Quest\\",\\"characters\\":[\\"Raju\\",\\"Meena\\"],\\"storyText\\":\\"A story about leaves.\\",\\"learningObjective\\":\\"Learn photosynthesis\\",\\"examples\\":[\\"Neem leaf\\"],\\"moral\\":\\"Stay curious\\",\\"summary\\":\\"Leaves cook food with sunlight.\\"}\\n```"
+                            "text": "```json\\n{\\"title\\":\\"Sunny Leaf Quest\\",\\"characters\\":[\\"Raju\\",\\"Meena\\"],\\"storyText\\":\\"Raju and Meena discovered how green neem leaves absorb warm morning sunlight, air, and water to cook sweet food for the entire tree.\\",\\"learningObjective\\":\\"Learn photosynthesis\\",\\"examples\\":[\\"Neem leaf\\"],\\"moral\\":\\"Stay curious\\",\\"summary\\":\\"Leaves cook food with sunlight.\\"}\\n```"
                           }
                         ]
                       }
@@ -130,7 +130,7 @@ class GeminiAIProviderTest {
                       "content": {
                         "parts": [
                           {
-                            "text": "[{\\"question\\":\\"What pigment captures sunlight?\\",\\"option1\\":\\"Chlorophyll\\",\\"option2\\":\\"Water\\",\\"option3\\":\\"Salt\\",\\"option4\\":\\"Sand\\",\\"correctAnswer\\":\\"Chlorophyll\\",\\"explanation\\":\\"Chlorophyll absorbs light.\\",\\"difficulty\\":\\"EASY\\",\\"xpReward\\":20}]"
+                            "text": "[{\\"question\\":\\"What pigment captures sunlight?\\",\\"option1\\":\\"Chlorophyll\\",\\"option2\\":\\"Water\\",\\"option3\\":\\"Salt\\",\\"option4\\":\\"Sand\\",\\"correctAnswer\\":\\"Chlorophyll\\",\\"explanation\\":\\"Chlorophyll absorbs light.\\",\\"questionType\\":\\"MCQ\\",\\"difficulty\\":\\"EASY\\",\\"xpReward\\":20}]"
                           }
                         ]
                       }
@@ -229,5 +229,47 @@ class GeminiAIProviderTest {
         assertEquals(2, questions.size());
         assertTrue(questions.stream().allMatch(GeneratedQuestionDto::isFallbackUsed));
         assertTrue(questions.stream().allMatch(q -> "RuleBasedEducationalAI".equals(q.getProvider())));
+        assertTrue(questions.stream().allMatch(q -> q.getFallbackReason() != null && !q.getFallbackReason().isBlank()));
+    }
+
+    @Test
+    void generateQuestions_RetriesOnceWhenFirstResponseFailsSchemaValidation() {
+        String invalidFirst = """
+                { "candidates": [ { "content": { "parts": [ { "text": "[{\\"question\\":\\"Bad\\"}]" } ] } } ] }
+                """;
+        String validSecond = """
+                {
+                  "candidates": [
+                    {
+                      "content": {
+                        "parts": [
+                          {
+                            "text": "[{\\"question\\":\\"Which gas do plants absorb during photosynthesis?\\",\\"option1\\":\\"Carbon Dioxide\\",\\"option2\\":\\"Argon\\",\\"option3\\":\\"Neon\\",\\"option4\\":\\"Helium\\",\\"correctAnswer\\":\\"Carbon Dioxide\\",\\"explanation\\":\\"Leaves take in CO2 via stomata.\\",\\"questionType\\":\\"MCQ\\",\\"difficulty\\":\\"EASY\\",\\"xpReward\\":15}]"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+                """;
+
+        mockServer.expect(once(), requestTo(EXPECTED_URL))
+                .andRespond(withSuccess(invalidFirst, MediaType.APPLICATION_JSON));
+        mockServer.expect(once(), requestTo(EXPECTED_URL))
+                .andRespond(withSuccess(validSecond, MediaType.APPLICATION_JSON));
+
+        QuestionGenerateRequestDto req = QuestionGenerateRequestDto.builder()
+                .topic("Photosynthesis")
+                .difficulty("EASY")
+                .questionType("MCQ")
+                .numberOfQuestions(1)
+                .build();
+
+        List<GeneratedQuestionDto> result = geminiAIProvider.generateQuestions(req, "Generate 1 MCQ");
+        mockServer.verify();
+        assertEquals(1, result.size());
+        assertEquals("GoogleGeminiAI", result.get(0).getProvider());
+        assertFalse(result.get(0).isFallbackUsed());
+        assertTrue(result.get(0).isSchemaValidated());
     }
 }

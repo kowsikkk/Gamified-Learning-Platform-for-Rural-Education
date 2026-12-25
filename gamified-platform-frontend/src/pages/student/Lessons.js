@@ -179,7 +179,12 @@ const Lessons = () => {
                 onClick={() => {
                   audioEngine.playClick();
                   navigate(`/student/quiz/${lesson.lessonId}`, {
-                    state: { lessonName: lesson.title, gameType: lesson.gameType }
+                    state: {
+                      lessonName: lesson.title,
+                      gameType: lesson.gameType,
+                      recommendedDifficulty: adaptiveMap[lesson.lessonId]?.recommendedDifficulty,
+                      masteryProbability: adaptiveMap[lesson.lessonId]?.masteryProbability
+                    }
                   });
                 }}
               >
@@ -211,7 +216,7 @@ const Lessons = () => {
                           fontSize: '0.72rem', fontWeight: 600
                         }}
                       >
-                        🧠 Recommended: {adaptiveMap[lesson.lessonId].recommendedDifficulty}
+                        🧠 BKT {Math.round((adaptiveMap[lesson.lessonId].masteryProbability ?? 0.25) * 100)}% • {adaptiveMap[lesson.lessonId].recommendedDifficulty}
                       </span>
                     )}
                   </div>

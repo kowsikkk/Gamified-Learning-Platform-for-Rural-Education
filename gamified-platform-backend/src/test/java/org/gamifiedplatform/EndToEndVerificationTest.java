@@ -317,12 +317,35 @@ class EndToEndVerificationTest {
         assertFalse(lbJson.contains("9876543210"));
         assertTrue(lbJson.contains("Kavya R."));
 
-        // 12. Adaptive Learning + Real Student/Teacher/Parent/Admin Analytics
+        // 12. Adaptive Learning (BKT) + K-Means Clusters + AI Status + Real Analytics
+        mockMvc.perform(get("/api/ai/status").header("Authorization", "Bearer " + studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.geminiConfigured").value(false))
+                .andExpect(jsonPath("$.data.retrievalMode").value("LOCAL_TFIDF_LEXICAL"));
+
         MvcResult adaptRes = mockMvc.perform(get("/student/adaptive/overview")
                         .header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertEquals("ADVANCE_CHALLENGE", objectMapper.readTree(adaptRes.getResponse().getContentAsString()).path("data").get(0).path("action").asText());
+        JsonNode adaptItem = objectMapper.readTree(adaptRes.getResponse().getContentAsString()).path("data").get(0);
+        assertEquals("ADVANCE_CHALLENGE", adaptItem.path("action").asText());
+        assertEquals("BKT", adaptItem.path("algorithm").asText());
+        assertEquals("CONFIGURED_PRIOR", adaptItem.path("parameterSource").asText());
+        assertEquals(2, adaptItem.path("observationCount").asInt(), "Duplicate offline sync must NOT double-update BKT");
+        assertTrue(adaptItem.path("masteryProbability").asDouble() > 0.80);
+
+        mockMvc.perform(get("/leaderboard/paged?page=0&size=10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(2))
+                .andExpect(jsonPath("$.data.content[0].rank").value(1));
+
+        mockMvc.perform(get("/teacher/analytics/clusters?k=3").header("Authorization", "Bearer " + teacherToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("INSUFFICIENT_DATA"));
+
+        mockMvc.perform(get("/parent/child/mastery").header("Authorization", "Bearer " + parentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].algorithm").value("BKT"));
 
         mockMvc.perform(get("/student/analytics").header("Authorization", "Bearer " + studentToken))
                 .andExpect(status().isOk())

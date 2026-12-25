@@ -19,4 +19,6 @@ public class QuestionGenerateRequestDto {
     private String questionType = "MCQ"; // "MCQ", "TRUE_FALSE", "FILL_IN_BLANK", "SHORT_ANSWER"
     private Long lessonId;
     private String subject;
+    @Builder.Default
+    private String language = "en"; // "en" or "ta"
 }

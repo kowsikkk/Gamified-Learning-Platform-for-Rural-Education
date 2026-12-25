@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { getCourses, getStudents } from '../../services/teacherService';
+import { getCourses, getStudents, getStudentClusters } from '../../services/teacherService';
 import { getTeacherAnalytics } from '../../services/analyticsService';
 import './Teacher.css';
 
@@ -8,15 +8,22 @@ const TeacherDashboard = () => {
   const [courses, setCourses] = useState([]);
   const [students, setStudents] = useState([]);
   const [analytics, setAnalytics] = useState(null);
+  const [clusters, setClusters] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([getCourses(), getStudents(), getTeacherAnalytics()])
-      .then(([c, s, a]) => {
+    Promise.all([
+      getCourses(),
+      getStudents(),
+      getTeacherAnalytics(),
+      getStudentClusters(3).catch(() => ({ data: { data: null } }))
+    ])
+      .then(([c, s, a, cl]) => {
         setCourses(c.data.data || []);
         setStudents(s.data.data || []);
         setAnalytics(a.data.data || null);
+        setClusters(cl.data?.data || null);
       })
       .catch(err => setError(err.response?.data?.message || 'Failed to load teacher analytics.'))
       .finally(() => setLoading(false));
@@ -110,6 +117,58 @@ const TeacherDashboard = () => {
           </div>
         </div>
       </div>
+
+      {clusters && (
+        <div className="card" style={{ marginBottom: 22 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+            <h3 style={{ margin: 0 }}>🔬 K-Means Learning Pattern Clusters (k={clusters.requestedClusters})</h3>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+              {clusters.status === 'INSUFFICIENT_DATA'
+                ? 'Insufficient student data'
+                : `${clusters.totalStudentsAnalyzed} students • ${clusters.iterationsRun} iterations • ${clusters.converged ? 'Converged' : 'Stopped'}`}
+            </span>
+          </div>
+          <p style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 0, marginBottom: 14 }}>
+            ℹ️ {clusters.disclaimer}
+          </p>
+          {clusters.status === 'INSUFFICIENT_DATA' || !clusters.clusters?.length ? (
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+              More student activity records are needed to form meaningful learning pattern clusters.
+            </p>
+          ) : (
+            <div className="grid-3" style={{ gap: 12 }}>
+              {clusters.clusters.map(cl => {
+                const color = cl.patternLabel.includes('Additional')
+                  ? '#f59e0b'
+                  : cl.patternLabel.includes('Advanced')
+                    ? '#10b981'
+                    : '#38bdf8';
+                return (
+                  <div key={cl.clusterId} style={{ padding: 14, borderRadius: 10, background: 'var(--bg-surface)', border: `1px solid ${color}` }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <strong style={{ color, fontSize: '0.9rem' }}>{cl.patternLabel}</strong>
+                      <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                        {cl.studentCount} student{cl.studentCount !== 1 ? 's' : ''}
+                      </span>
+                    </div>
+                    <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0 0 8px' }}>
+                      {cl.recommendedAction}
+                    </p>
+                    {cl.centroidFeatures && (
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+                        <span>Accuracy: <strong>{cl.centroidFeatures.quizAccuracy}%</strong></span>
+                        <span>Completion: <strong>{cl.centroidFeatures.lessonCompletionRate}%</strong></span>
+                        <span>Games: <strong>{cl.centroidFeatures.gamePerformance}%</strong></span>
+                        <span>Consistency: <strong>{cl.centroidFeatures.learningConsistency}%</strong></span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="grid-2">
         <div className="card">

@@ -1,27 +1,45 @@
 import { useState, useEffect, useCallback } from 'react';
-import api from '../../services/api';
+import { getLeaderboardPaged } from '../../services/studentService';
 import AvatarDisplay from '../../components/AvatarDisplay';
 import { useTranslation } from '../../utils/i18n';
 import './Student.css';
 
+const PAGE_SIZE = 20;
+
 const Leaderboard = () => {
   const { t } = useTranslation();
   const [entries, setEntries] = useState([]);
+  const [page, setPage] = useState(0);
+  const [meta, setMeta] = useState({ totalPages: 1, totalElements: 0, hasNext: false, hasPrevious: false });
   const [loading, setLoading] = useState(true);
 
-  const fetchLeaderboard = useCallback(() => {
-    api.get('/leaderboard')
-      .then(r => setEntries(r.data.data || []))
+  const fetchLeaderboard = useCallback((targetPage = page) => {
+    getLeaderboardPaged(targetPage, PAGE_SIZE)
+      .then(r => {
+        const data = r.data?.data;
+        if (Array.isArray(data)) {
+          setEntries(data);
+          setMeta({ totalPages: 1, totalElements: data.length, hasNext: false, hasPrevious: false });
+        } else if (data) {
+          setEntries(data.content || []);
+          setMeta({
+            totalPages: data.totalPages || 1,
+            totalElements: data.totalElements || 0,
+            hasNext: !!data.hasNext,
+            hasPrevious: !!data.hasPrevious
+          });
+        }
+      })
       .catch(() => setEntries([]))
       .finally(() => setLoading(false));
-  }, []);
+  }, [page]);
 
   useEffect(() => {
-    fetchLeaderboard();
-    const handleProfileChange = () => fetchLeaderboard();
+    fetchLeaderboard(page);
+    const handleProfileChange = () => fetchLeaderboard(page);
     window.addEventListener('profilechanged', handleProfileChange);
     return () => window.removeEventListener('profilechanged', handleProfileChange);
-  }, [fetchLeaderboard]);
+  }, [fetchLeaderboard, page]);
 
   const rankEmoji = (rank) => {
     if (rank === 1) return '🥇';
@@ -34,7 +52,15 @@ const Leaderboard = () => {
 
   return (
     <div className="page">
-      <h1>🏆 {t('leaderboardTitle')}</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+        <h1>🏆 {t('leaderboardTitle')}</h1>
+        {meta.totalElements > 0 && (
+          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            {meta.totalElements} scholars • Page {page + 1} of {Math.max(1, meta.totalPages)}
+          </span>
+        )}
+      </div>
+
       <div className="card">
         {entries.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 48, color: 'var(--text-muted)' }}>
@@ -52,7 +78,7 @@ const Leaderboard = () => {
             {entries.map((entry, i) => {
               const rank = entry.rank || i + 1;
               return (
-                <div key={`${rank}-${entry.displayName || i}`} className={`leaderboard-row ${rank <= 3 ? `rank-${rank}` : ''}`} style={{ display: 'flex', alignItems: 'center' }}>
+                <div key={`${rank}-${entry.displayName || i}-${i}`} className={`leaderboard-row ${rank <= 3 ? `rank-${rank}` : ''}`} style={{ display: 'flex', alignItems: 'center' }}>
                   <div className="leaderboard-rank" style={{ width: 56 }}>{rankEmoji(rank)}</div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
                     <AvatarDisplay avatar={entry.avatar || 'boy'} frame={entry.profileFrame || 'none'} size={34} />
@@ -67,6 +93,30 @@ const Leaderboard = () => {
                 </div>
               );
             })}
+
+            {meta.totalPages > 1 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, marginTop: 8, borderTop: '1px solid var(--border)' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={!meta.hasPrevious}
+                  onClick={() => setPage(p => Math.max(0, p - 1))}
+                >
+                  ← Previous
+                </button>
+                <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                  Page {page + 1} / {meta.totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={!meta.hasNext}
+                  onClick={() => setPage(p => p + 1)}
+                >
+                  Next →
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>

@@ -146,8 +146,10 @@ const AIDoubtAssistantModal = ({ lesson, currentQuestions = [], isOpen, onClose,
           tips: aiData.relatedTips || [],
           provider: aiData.provider,
           fallbackUsed: aiData.fallbackUsed,
+          fallbackReason: aiData.fallbackReason,
           contextGrounded: aiData.contextGrounded,
           embeddingProvider: aiData.embeddingProvider,
+          retrievalMode: aiData.retrievalMode,
           matchedPassages: aiData.matchedPassages || []
         }
       ]);
@@ -231,6 +233,16 @@ const AIDoubtAssistantModal = ({ lesson, currentQuestions = [], isOpen, onClose,
                       <span className={`ai-status-pill ${badge.cls}`}>
                         {badge.icon} {badge.label}
                       </span>
+                      {m.retrievalMode === 'SEMANTIC_EMBEDDING' && (
+                        <span className="ai-status-pill badge-grounded">
+                          🧭 {isTamil ? 'பொருள் தேடல் (Semantic)' : 'Semantic Embedding'}
+                        </span>
+                      )}
+                      {m.retrievalMode === 'LOCAL_TFIDF_LEXICAL' && (
+                        <span className="ai-status-pill badge-fallback">
+                          🔎 {isTamil ? 'உள்ளூர் TF-IDF தேடல்' : 'Local Lexical TF-IDF'}
+                        </span>
+                      )}
                       {m.contextGrounded === true && (
                         <span className="ai-status-pill badge-grounded">
                           📚 {isTamil ? 'பாட அடிப்படையில்' : 'Grounded in Lesson'}
@@ -241,6 +253,12 @@ const AIDoubtAssistantModal = ({ lesson, currentQuestions = [], isOpen, onClose,
                           ⚠️ {isTamil ? 'பாடத்திற்கு வெளியே' : 'Outside Lesson Context'}
                         </span>
                       )}
+                    </div>
+                  )}
+
+                  {m.fallbackUsed && m.fallbackReason && (
+                    <div style={{ fontSize: '0.72rem', color: '#f59e0b', marginBottom: 6 }}>
+                      ⚠️ Fallback reason: {m.fallbackReason}
                     </div>
                   )}
 

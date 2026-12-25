@@ -42,6 +42,7 @@ public class QuizAttemptScoringService {
     private final WeeklyChallengeService weeklyChallengeService;
     private final AchievementService achievementService;
     private final NotificationService notificationService;
+    private final BayesianKnowledgeTracingService bktService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public String computeContentVersion(Lesson lesson, List<Quiz> quizzes) {
@@ -132,6 +133,7 @@ public class QuizAttemptScoringService {
         }
 
         Set<Long> answeredQuestionIds = new HashSet<>();
+        List<Boolean> questionOutcomes = new ArrayList<>();
         int correctCount = 0;
         int xpCalculated = 0;
         if (answers != null) {
@@ -143,7 +145,9 @@ public class QuizAttemptScoringService {
                 if (stored == null) continue;
                 answeredQuestionIds.add(ans.getQuestionId());
 
-                if (isAnswerCorrect(stored.getCorrectAnswer(), ans.getSelectedAnswer())) {
+                boolean correct = isAnswerCorrect(stored.getCorrectAnswer(), ans.getSelectedAnswer());
+                questionOutcomes.add(correct);
+                if (correct) {
                     correctCount++;
                     xpCalculated += clampXp(stored.getXpReward());
                 }
@@ -300,6 +304,12 @@ public class QuizAttemptScoringService {
                 coinsDelta,
                 safeTime
         );
+
+        // 6b. Update probabilistic Bayesian Knowledge Tracing (BKT) state idempotently
+        // (Only executed for SYNCED verified attempts; DUPLICATE_IGNORED and CONFLICT_SERVER_WON return earlier.)
+        if (!questionOutcomes.isEmpty()) {
+            bktService.recordAttemptObservations(student, lesson, attemptId, questionOutcomes);
+        }
 
         // 7. Track missions & weekly challenges (non-farming: lesson completion counted once per lesson; HIGH_SCORE tracked!)
         if (isFirstCompletion) {

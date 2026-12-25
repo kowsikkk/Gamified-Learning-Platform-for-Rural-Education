@@ -33,7 +33,12 @@ const AdaptiveLearningWidget = () => {
   return (
     <div className="card" style={{ marginBottom: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-        <h3 style={{ margin: 0 }}>🧠 Adaptive Learning &amp; Performance Insights</h3>
+        <div>
+          <h3 style={{ margin: 0 }}>🧠 Adaptive Learning &amp; BKT Topic Mastery</h3>
+          <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
+            Probabilistic Bayesian Knowledge Tracing • Prior parameters configured (not corpus-fitted)
+          </span>
+        </div>
         {analytics && (
           <div style={{ display: 'flex', gap: 12, fontSize: '0.82rem', color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
             <span>Accuracy: <strong style={{ color: 'var(--green)' }}>{analytics.quizAccuracy ?? 0}%</strong></span>
@@ -45,12 +50,15 @@ const AdaptiveLearningWidget = () => {
 
       {items.length === 0 ? (
         <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
-          Complete a lesson quiz or mini-game to unlock personalized adaptive difficulty guidance.
+          Complete a lesson quiz or mini-game to unlock probabilistic BKT mastery tracking and adaptive difficulty guidance.
         </p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {items.slice(0, 4).map(rec => {
             const meta = ACTION_META[rec.action] || ACTION_META.MAINTAIN_AND_REVISE;
+            const masteryPct = rec.masteryProbability !== undefined && rec.masteryProbability !== null
+              ? Math.round(rec.masteryProbability * 100)
+              : null;
             return (
               <div
                 key={rec.lessonId}
@@ -76,6 +84,17 @@ const AdaptiveLearningWidget = () => {
                     {meta.label} • {rec.recommendedDifficulty}
                   </span>
                 </div>
+                {masteryPct !== null && (
+                  <div style={{ marginTop: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      <span>BKT Mastery Probability P(L): <strong style={{ color: meta.color }}>{masteryPct}%</strong></span>
+                      <span>{rec.observationCount ?? 0} observation(s)</span>
+                    </div>
+                    <div className="progress-bar-wrap" style={{ height: 6 }}>
+                      <div className="progress-bar-fill" style={{ width: `${masteryPct}%`, background: meta.color }} />
+                    </div>
+                  </div>
+                )}
                 <p style={{ margin: '6px 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                   {rec.explanation}
                 </p>

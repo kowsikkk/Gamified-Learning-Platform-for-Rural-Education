@@ -4,19 +4,18 @@ import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.dto.AdaptiveRecommendationDto;
 import org.gamifiedplatform.entity.*;
 import org.gamifiedplatform.repository.*;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
 /**
- * Deterministic, explainable adaptive learning engine.
- * Rules (configurable via application.properties):
- * - Mastery threshold (default >= 85%): advance to higher difficulty practice.
- * - Struggling threshold (default < 60%): recommend easier foundational practice.
- * - Variance threshold (default >= 25 points between recent attempts) or 60..84%: recommend revision.
- * Does not fabricate fake questions; recommends real eligible courses/lessons only.
+ * Probabilistic adaptive difficulty engine powered by Bayesian Knowledge Tracing (BKT).
+ *
+ * Replaces fixed score-threshold rules with topic-wise posterior mastery probability P(L_t)
+ * maintained by {@link BayesianKnowledgeTracingService}.
+ *
+ * Preserves grade eligibility restrictions and never fabricates fake questions.
  */
 @Service
 @RequiredArgsConstructor
@@ -27,22 +26,20 @@ public class AdaptiveLearningService {
     private final CourseRepository courseRepo;
     private final ProgressRepository progressRepo;
     private final GameHistoryRepository gameHistoryRepo;
-
-    @Value("${adaptive.mastery-threshold:85}")
-    private double masteryThreshold;
-
-    @Value("${adaptive.struggling-threshold:60}")
-    private double strugglingThreshold;
-
-    @Value("${adaptive.variance-threshold:25}")
-    private double varianceThreshold;
+    private final BayesianKnowledgeTracingService bktService;
 
     public AdaptiveRecommendationDto evaluateForLesson(Student student, Long lessonId) {
         Lesson lesson = lessonRepo.findById(lessonId)
                 .orElseThrow(() -> new NoSuchElementException("Lesson not found: " + lessonId));
 
         String currentDiff = normalizeDiff(lesson.getCourse() != null ? lesson.getCourse().getDifficulty() : "EASY");
-        Integer grade = lesson.getCourse() != null ? lesson.getCourse().getGrade() : StudentAccessService.extractGrade(student.getStudentClass());
+        Integer grade = lesson.getCourse() != null
+                ? lesson.getCourse().getGrade()
+                : StudentAccessService.extractGrade(student.getStudentClass());
+
+        StudentKnowledgeState state = bktService.getOrDefaultState(student, lesson);
+        double pMastery = state.getMasteryProbability() != null ? state.getMasteryProbability() : bktService.getPInit();
+        int obsCount = state.getObservationCount() != null ? state.getObservationCount() : 0;
 
         List<GameHistory> attempts = gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(student.getStudentId()).stream()
                 .filter(g -> g.getLesson() != null && lessonId.equals(g.getLesson().getLessonId()))
@@ -65,40 +62,28 @@ public class AdaptiveLearningService {
             variance = max - min;
         }
 
-        String recommendedDiff;
-        String action;
-        String explanation;
-        boolean mastered = false;
+        String recommendedDiff = bktService.selectDifficulty(pMastery, obsCount);
+        String action = bktService.selectAction(pMastery, obsCount);
+        boolean mastered = obsCount > 0 && pMastery >= bktService.getMasteryThreshold();
+        int masteryPct = (int) Math.round(pMastery * 100.0);
 
-        if (attemptCount == 0 && progressRows.isEmpty()) {
-            recommendedDiff = "EASY";
-            action = "START_FOUNDATION";
-            explanation = "No attempts recorded yet for this lesson. Starting with foundational Easy practice is recommended.";
-        } else if (recentAccuracy < strugglingThreshold) {
-            recommendedDiff = stepDown(currentDiff);
-            action = "PRACTICE_EASIER";
+        String explanation;
+        if (obsCount == 0) {
             explanation = String.format(
-                    "Recent accuracy is %.1f%% (below the %.0f%% threshold) across %d attempt(s). Switching to %s practice builds core understanding.",
-                    recentAccuracy, strugglingThreshold, Math.max(attemptCount, 1), recommendedDiff);
-        } else if (recentAccuracy >= masteryThreshold && variance < varianceThreshold) {
-            recommendedDiff = stepUp(currentDiff);
-            action = "ADVANCE_CHALLENGE";
-            mastered = true;
+                    "BKT cold-start prior P(L₀) = %.0f%% (configured initial assumption; no verified observations yet). Starting with Easy foundational practice.",
+                    pMastery * 100.0);
+        } else if ("ADVANCE_CHALLENGE".equals(action)) {
             explanation = String.format(
-                    "Consistent mastery achieved at %.1f%% (>= %.0f%% threshold, score spread %.0f). Ready for %s challenge content.",
-                    recentAccuracy, masteryThreshold, variance, recommendedDiff);
-        } else if (variance >= varianceThreshold) {
-            recommendedDiff = currentDiff;
-            action = "MAINTAIN_AND_REVISE";
+                    "BKT estimates %d%% topic mastery (P(L) = %.3f >= %.2f) after %d verified question observation(s). Ready for Hard challenge exercises.",
+                    masteryPct, pMastery, bktService.getMasteryThreshold(), obsCount);
+        } else if ("PRACTICE_EASIER".equals(action)) {
             explanation = String.format(
-                    "Performance varies widely across attempts (spread %.0f >= %.0f). Revise this %s lesson to stabilize mastery before advancing.",
-                    variance, varianceThreshold, currentDiff);
+                    "BKT estimates %d%% topic mastery (P(L) = %.3f < %.2f) after %d verified observation(s). Easy guided practice is recommended to build confidence.",
+                    masteryPct, pMastery, bktService.getDevelopingThreshold(), obsCount);
         } else {
-            recommendedDiff = currentDiff;
-            action = "MAINTAIN_AND_REVISE";
             explanation = String.format(
-                    "Good progress at %.1f%% (approaching %.0f%% mastery). Revising key concepts at %s level will reinforce retention.",
-                    recentAccuracy, masteryThreshold, currentDiff);
+                    "BKT estimates %d%% developing mastery (P(L) = %.3f) after %d verified observation(s). Medium practice reinforces retention toward %.0f%% mastery.",
+                    masteryPct, pMastery, obsCount, bktService.getMasteryThreshold() * 100.0);
         }
 
         List<Map<String, Object>> alternatives = findEligiblePractice(lesson, grade, recommendedDiff);
@@ -115,11 +100,25 @@ public class AdaptiveLearningService {
                 .masteryAchieved(mastered)
                 .explanation(explanation)
                 .alternativePractice(alternatives)
+                .algorithm("BKT")
+                .topicKey(state.getTopicKey())
+                .masteryProbability(Math.round(pMastery * 10000.0) / 10000.0)
+                .pInit(state.getPInit())
+                .pLearn(state.getPLearn())
+                .pGuess(state.getPGuess())
+                .pSlip(state.getPSlip())
+                .observationCount(obsCount)
+                .parameterSource(state.getParameterSource())
                 .build();
     }
 
     public List<AdaptiveRecommendationDto> getOverviewForStudent(Student student) {
         Set<Long> lessonIds = new LinkedHashSet<>();
+        for (StudentKnowledgeState s : bktService.getStudentStates(student.getStudentId())) {
+            if (s.getLesson() != null && s.getLesson().getLessonId() != null) {
+                lessonIds.add(s.getLesson().getLessonId());
+            }
+        }
         progressRepo.findByStudent_StudentId(student.getStudentId()).stream()
                 .filter(p -> p.getLesson() != null && p.getLesson().getLessonId() != null)
                 .forEach(p -> lessonIds.add(p.getLesson().getLessonId()));
@@ -165,20 +164,6 @@ public class AdaptiveLearningService {
             case "HARD" -> "HARD";
             case "MEDIUM" -> "MEDIUM";
             default -> "EASY";
-        };
-    }
-
-    private String stepDown(String diff) {
-        return switch (diff) {
-            case "HARD" -> "MEDIUM";
-            default -> "EASY";
-        };
-    }
-
-    private String stepUp(String diff) {
-        return switch (diff) {
-            case "EASY" -> "MEDIUM";
-            default -> "HARD";
         };
     }
 }

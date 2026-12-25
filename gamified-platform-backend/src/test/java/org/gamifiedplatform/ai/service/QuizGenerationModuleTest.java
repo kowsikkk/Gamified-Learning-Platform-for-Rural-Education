@@ -96,6 +96,7 @@ class QuizGenerationModuleTest {
         ReflectionTestUtils.setField(gemini, "apiKey", "dummy-key");
         ReflectionTestUtils.setField(gemini, "model", "gemini-3.5-flash-lite");
         ReflectionTestUtils.setField(gemini, "maxRetries", 0);
+        ReflectionTestUtils.setField(gemini, "maxSchemaRetries", 0);
 
         PromptBuilder promptBuilder = new PromptBuilder();
         QuestionGenerator questionGenerator = new QuestionGenerator(gemini, promptBuilder);
@@ -128,7 +129,11 @@ class QuizGenerationModuleTest {
                     "option2": "B",
                     "option3": "C",
                     "option4": "D",
-                    "correctAnswer": "A"
+                    "correctAnswer": "A",
+                    "explanation": "Duplicate check test question.",
+                    "questionType": "MCQ",
+                    "difficulty": "EASY",
+                    "xpReward": 10
                   }
                 ]
                 """;
@@ -166,33 +171,64 @@ class QuizGenerationModuleTest {
                   {
                     "question": "Missing answer question?",
                     "option1": "A", "option2": "B", "option3": "C", "option4": "D",
-                    "correctAnswer": ""
+                    "correctAnswer": "",
+                    "explanation": "Missing answer.",
+                    "questionType": "MCQ", "difficulty": "EASY", "xpReward": 10
                   },
                   {
                     "question": "Mismatched answer question?",
                     "option1": "One", "option2": "Two", "option3": "Three", "option4": "Four",
-                    "correctAnswer": "Five"
+                    "correctAnswer": "Five",
+                    "explanation": "Mismatched option.",
+                    "questionType": "MCQ", "difficulty": "EASY", "xpReward": 10
                   },
                   {
                     "question": "Duplicate option question?",
                     "option1": "Same", "option2": "Same", "option3": "Three", "option4": "Four",
-                    "correctAnswer": "Same"
+                    "correctAnswer": "Same",
+                    "explanation": "Duplicate options.",
+                    "questionType": "MCQ", "difficulty": "EASY", "xpReward": 10
                   },
                   {
                     "question": "Valid question?",
                     "option1": "Glucose", "option2": "Salt", "option3": "Iron", "option4": "Clay",
-                    "correctAnswer": "glucose"
+                    "correctAnswer": "glucose",
+                    "explanation": "Plants produce glucose.",
+                    "questionType": "MCQ", "difficulty": "EASY", "xpReward": 10
                   },
                   {
                     "question": "Valid question?",
                     "option1": "Glucose", "option2": "Salt", "option3": "Iron", "option4": "Clay",
-                    "correctAnswer": "Glucose"
+                    "correctAnswer": "Glucose",
+                    "explanation": "Duplicate question text.",
+                    "questionType": "MCQ", "difficulty": "EASY", "xpReward": 10
                   }
                 ]
                 """;
 
-        List<GeneratedQuestionDto> validated = responseParser.parseAndValidateQuestions(
+        // Strict Draft-07 JSON Schema + semantic validator rejects the entire batch containing invalid/duplicate entries
+        var strictResult = responseParser.parseQuestionsWithValidation(
                 mixedJson,
+                QuestionGenerateRequestDto.builder().questionType("MCQ").numberOfQuestions(5).build(),
+                Set.of()
+        );
+        assertFalse(strictResult.validation().valid());
+        assertTrue(strictResult.questions().isEmpty());
+
+        // Single valid question passes formal JSON Schema + semantic validation and normalizes case
+        String singleValid = """
+                [
+                  {
+                    "question": "Valid question?",
+                    "option1": "Glucose", "option2": "Salt", "option3": "Iron", "option4": "Clay",
+                    "correctAnswer": "glucose",
+                    "explanation": "Plants produce glucose.",
+                    "questionType": "MCQ", "difficulty": "EASY", "xpReward": 10
+                  }
+                ]
+                """;
+        List<GeneratedQuestionDto> validated = responseParser.parseAndValidateQuestions(
+                singleValid,
                 QuestionGenerateRequestDto.builder().questionType("MCQ").numberOfQuestions(5).build(),
                 Set.of()
         );
@@ -200,6 +236,7 @@ class QuizGenerationModuleTest {
         assertEquals(1, validated.size());
         assertEquals("Valid question?", validated.get(0).getQuestion());
         assertEquals("Glucose", validated.get(0).getCorrectAnswer());
+        assertTrue(validated.get(0).isSchemaValidated());
     }
 
     @Test

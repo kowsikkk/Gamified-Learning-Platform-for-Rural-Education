@@ -9,3 +9,4 @@ export const createQuiz = (data) => api.post('/teacher/quiz', data);
 export const getStudents = () => api.get('/teacher/students');
 export const getStudentProgress = (id) => api.get(`/teacher/student/${id}/progress`);
 export const getStudentAdaptive = (id) => api.get(`/teacher/student/${id}/adaptive`);
+export const getStudentClusters = (k = 3) => api.get(`/teacher/analytics/clusters?k=${encodeURIComponent(k)}`);

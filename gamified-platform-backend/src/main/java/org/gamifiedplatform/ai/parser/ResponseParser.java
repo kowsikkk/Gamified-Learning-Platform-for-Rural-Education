@@ -3,54 +3,101 @@ package org.gamifiedplatform.ai.parser;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.gamifiedplatform.ai.validation.JsonSchemaValidator;
+import org.gamifiedplatform.ai.validation.JsonSchemaValidator.ValidationResult;
 import org.gamifiedplatform.dto.GeneratedQuestionDto;
 import org.gamifiedplatform.dto.QuestionGenerateRequestDto;
 import org.gamifiedplatform.dto.StoryResponseDto;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
 
+/**
+ * Parses and validates AI-generated quiz and story JSON payloads using formal Draft-07
+ * JSON Schema validation plus semantic & safety checks.
+ */
+@Slf4j
 @Component
 public class ResponseParser {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonSchemaValidator schemaValidator;
+
+    @Autowired
+    public ResponseParser(JsonSchemaValidator schemaValidator) {
+        this.schemaValidator = schemaValidator;
+    }
+
+    /** Convenience constructor for unit tests instantiated without Spring DI. */
+    public ResponseParser() {
+        this(new JsonSchemaValidator());
+    }
 
     public List<GeneratedQuestionDto> parseQuestions(String rawJson) {
         return parseAndValidateQuestions(rawJson, null, Set.of());
     }
 
-    public List<GeneratedQuestionDto> parseAndValidateQuestions(String rawJson,
-                                                                QuestionGenerateRequestDto req,
-                                                                Set<String> existingQuestions) {
+    public QuestionParseResult parseQuestionsWithValidation(String rawJson,
+                                                          QuestionGenerateRequestDto req,
+                                                          Set<String> existingQuestions) {
         if (rawJson == null || rawJson.trim().isEmpty()) {
-            return List.of();
+            return new QuestionParseResult(List.of(), ValidationResult.fail("Empty AI quiz response."));
         }
 
         try {
             String cleanJson = stripMarkdownFences(rawJson);
-            String jsonArraySlice = extractJsonPayload(cleanJson);
-            if (jsonArraySlice == null) {
-                return List.of();
+            String jsonSlice = extractJsonPayload(cleanJson);
+            if (jsonSlice == null) {
+                return new QuestionParseResult(List.of(), ValidationResult.fail("No JSON array/object found in AI response."));
             }
 
-            List<GeneratedQuestionDto> parsed;
-            if (jsonArraySlice.startsWith("[")) {
-                parsed = objectMapper.readValue(jsonArraySlice, new TypeReference<List<GeneratedQuestionDto>>() {});
-            } else if (jsonArraySlice.startsWith("{")) {
-                JsonNode node = objectMapper.readTree(jsonArraySlice);
-                if (node.has("questions") && node.get("questions").isArray()) {
-                    parsed = objectMapper.readValue(node.get("questions").toString(), new TypeReference<List<GeneratedQuestionDto>>() {});
-                } else {
-                    return List.of();
-                }
+            JsonNode root = objectMapper.readTree(jsonSlice);
+            String arrayJson;
+            JsonNode arrayNode;
+            if (root.isArray()) {
+                arrayNode = root;
+                arrayJson = jsonSlice;
+            } else if (root.isObject() && root.has("questions") && root.get("questions").isArray()) {
+                arrayNode = root.get("questions");
+                arrayJson = arrayNode.toString();
             } else {
-                return List.of();
+                return new QuestionParseResult(List.of(), ValidationResult.fail("AI response must be a JSON array of question objects."));
             }
 
-            return validateAndNormalizeQuestions(parsed, req, existingQuestions);
+            // 1. Formal Draft-07 JSON Schema validation
+            ValidationResult schemaResult = schemaValidator.validateQuizJson(arrayJson);
+            if (!schemaResult.valid()) {
+                log.warn("AI quiz JSON failed formal schema validation: {}", schemaResult.summary());
+                return new QuestionParseResult(List.of(), schemaResult);
+            }
+
+            // 2. Semantic & safety validation
+            ValidationResult semanticResult = schemaValidator.validateQuizNodeSafetyAndSemantics(arrayNode);
+            if (!semanticResult.valid()) {
+                log.warn("AI quiz JSON failed semantic/safety validation: {}", semanticResult.summary());
+                return new QuestionParseResult(List.of(), semanticResult);
+            }
+
+            List<GeneratedQuestionDto> parsed = objectMapper.readValue(arrayJson, new TypeReference<>() {});
+            List<GeneratedQuestionDto> normalized = validateAndNormalizeQuestions(parsed, req, existingQuestions);
+            for (GeneratedQuestionDto q : normalized) {
+                q.setSchemaValidated(true);
+            }
+            if (normalized.isEmpty()) {
+                return new QuestionParseResult(List.of(), ValidationResult.fail("All generated questions were rejected as duplicates or invalid."));
+            }
+            return new QuestionParseResult(normalized, ValidationResult.pass());
         } catch (Exception e) {
-            return List.of();
+            return new QuestionParseResult(List.of(), ValidationResult.fail("Malformed JSON syntax: " + e.getMessage()));
         }
+    }
+
+    public List<GeneratedQuestionDto> parseAndValidateQuestions(String rawJson,
+                                                                QuestionGenerateRequestDto req,
+                                                                Set<String> existingQuestions) {
+        return parseQuestionsWithValidation(rawJson, req, existingQuestions).questions();
     }
 
     public List<GeneratedQuestionDto> validateAndNormalizeQuestions(List<GeneratedQuestionDto> rawList,
@@ -83,6 +130,11 @@ public class ResponseParser {
             if (q == null || isBlank(q.getQuestion()) || isBlank(q.getCorrectAnswer())) {
                 continue;
             }
+            if (schemaValidator.containsUnsafeContent(q.getQuestion())
+                    || schemaValidator.containsUnsafeContent(q.getCorrectAnswer())
+                    || schemaValidator.containsUnsafeContent(q.getExplanation())) {
+                continue;
+            }
 
             String qText = q.getQuestion().trim();
             String key = normalizeQuestionKey(qText);
@@ -101,6 +153,10 @@ public class ResponseParser {
             String o2 = safeTrim(q.getOption2());
             String o3 = safeTrim(q.getOption3());
             String o4 = safeTrim(q.getOption4());
+            if (schemaValidator.containsUnsafeContent(o1) || schemaValidator.containsUnsafeContent(o2)
+                    || schemaValidator.containsUnsafeContent(o3) || schemaValidator.containsUnsafeContent(o4)) {
+                continue;
+            }
             String ans = q.getCorrectAnswer().trim();
 
             if ("TRUE_FALSE".equals(qType)) {
@@ -113,21 +169,21 @@ public class ResponseParser {
                 } else if ("false".equalsIgnoreCase(ans) || "f".equalsIgnoreCase(ans)) {
                     ans = "False";
                 } else {
-                    continue; // Invalid answer for TRUE_FALSE
+                    continue;
                 }
             } else if ("MCQ".equals(qType)) {
                 if (isBlank(o1) || isBlank(o2) || isBlank(o3) || isBlank(o4)) {
-                    continue; // MCQ requires 4 options
+                    continue;
                 }
                 List<String> opts = List.of(o1, o2, o3, o4);
                 Set<String> distinctOpts = new HashSet<>();
                 opts.forEach(opt -> distinctOpts.add(opt.toLowerCase(Locale.ROOT)));
                 if (distinctOpts.size() < 4) {
-                    continue; // Reject duplicate options
+                    continue;
                 }
                 String resolvedAns = resolveMcqAnswer(ans, opts);
                 if (resolvedAns == null) {
-                    continue; // Reject when correctAnswer does not match any option
+                    continue;
                 }
                 ans = resolvedAns;
             }
@@ -153,6 +209,8 @@ public class ResponseParser {
                     .xpReward(xp)
                     .provider(q.getProvider())
                     .fallbackUsed(q.isFallbackUsed())
+                    .fallbackReason(q.getFallbackReason())
+                    .schemaValidated(q.isSchemaValidated())
                     .build());
 
             if (validated.size() >= maxCount) {
@@ -162,16 +220,40 @@ public class ResponseParser {
         return validated;
     }
 
-    public StoryResponseDto parseStory(String rawJson) {
-        if (rawJson == null || rawJson.trim().isEmpty()) return null;
+    public StoryParseResult parseStoryWithValidation(String rawJson) {
+        if (rawJson == null || rawJson.trim().isEmpty()) {
+            return new StoryParseResult(null, ValidationResult.fail("Empty AI story response."));
+        }
         try {
             String cleanJson = stripMarkdownFences(rawJson);
             String payload = extractJsonPayload(cleanJson);
-            if (payload == null || !payload.startsWith("{")) return null;
-            return objectMapper.readValue(payload, StoryResponseDto.class);
+            if (payload == null || !payload.startsWith("{")) {
+                return new StoryParseResult(null, ValidationResult.fail("AI story response must be a JSON object."));
+            }
+
+            ValidationResult schemaResult = schemaValidator.validateStoryJson(payload);
+            if (!schemaResult.valid()) {
+                log.warn("AI story JSON failed formal schema validation: {}", schemaResult.summary());
+                return new StoryParseResult(null, schemaResult);
+            }
+
+            JsonNode storyNode = objectMapper.readTree(payload);
+            ValidationResult safetyResult = schemaValidator.validateStoryNodeSafety(storyNode);
+            if (!safetyResult.valid()) {
+                log.warn("AI story JSON failed safety validation: {}", safetyResult.summary());
+                return new StoryParseResult(null, safetyResult);
+            }
+
+            StoryResponseDto story = objectMapper.readValue(payload, StoryResponseDto.class);
+            story.setSchemaValidated(true);
+            return new StoryParseResult(story, ValidationResult.pass());
         } catch (Exception e) {
-            return null;
+            return new StoryParseResult(null, ValidationResult.fail("Malformed story JSON: " + e.getMessage()));
         }
+    }
+
+    public StoryResponseDto parseStory(String rawJson) {
+        return parseStoryWithValidation(rawJson).story();
     }
 
     private String resolveMcqAnswer(String ans, List<String> opts) {
@@ -236,4 +318,7 @@ public class ResponseParser {
     private String safeTrim(String s) {
         return s == null ? "" : s.trim();
     }
+
+    public record QuestionParseResult(List<GeneratedQuestionDto> questions, ValidationResult validation) {}
+    public record StoryParseResult(StoryResponseDto story, ValidationResult validation) {}
 }

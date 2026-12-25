@@ -94,12 +94,14 @@ public class QuizGenerationService {
         );
 
         if (validated.isEmpty()) {
-            log.warn("AI question generation produced no valid questions after validation; using fallback provider {}.",
+            log.warn("AI question generation produced no valid questions after JSON Schema validation; using fallback provider {}.",
                     fallbackProvider.getProviderName());
             List<GeneratedQuestionDto> fallbackRaw = fallbackProvider.generateQuestions(req, groundedPrompt);
             for (GeneratedQuestionDto q : fallbackRaw) {
                 q.setProvider(fallbackProvider.getProviderName());
                 q.setFallbackUsed(true);
+                q.setFallbackReason("Primary AI output failed schema validation or was empty.");
+                q.setSchemaValidated(false);
             }
             validated = responseParser.validateAndNormalizeQuestions(fallbackRaw, req, existingQuestions);
             // If all fallback questions already existed in DB for this lesson, validate without DB dedup as last resort

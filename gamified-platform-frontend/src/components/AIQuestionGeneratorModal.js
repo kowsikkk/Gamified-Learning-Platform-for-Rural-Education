@@ -22,6 +22,7 @@ const AIQuestionGeneratorModal = ({
   const [studentClass, setStudentClass] = useState('5');
   const [numberOfQuestions, setNumberOfQuestions] = useState(5);
   const [questionType, setQuestionType] = useState('MCQ');
+  const [language, setLanguage] = useState('en');
 
   const [loading, setLoading] = useState(false);
   const [generatedList, setGeneratedList] = useState([]);
@@ -116,6 +117,7 @@ const AIQuestionGeneratorModal = ({
         studentClass,
         numberOfQuestions: Number(numberOfQuestions),
         questionType,
+        language,
         lessonId: lessonId ? Number(lessonId) : null
       });
 
@@ -239,8 +241,10 @@ const AIQuestionGeneratorModal = ({
   };
 
   const batchFallback = generatedList.some(q => q.fallbackUsed || q.provider === 'RuleBasedEducationalAI');
+  const batchSchemaOk = generatedList.length > 0 && generatedList.every(q => q.schemaValidated !== false);
+  const batchFallbackReason = generatedList.find(q => q.fallbackReason)?.fallbackReason || '';
   const batchProviderLabel = generatedList.length > 0
-    ? (batchFallback ? '⚙️ Rule-Based Fallback' : '✨ Google Gemini AI')
+    ? (batchFallback ? '⚙️ Rule-Based Fallback (Not Gemini)' : '✨ Google Gemini AI')
     : null;
 
   return (
@@ -362,7 +366,28 @@ const AIQuestionGeneratorModal = ({
                   onChange={e => setNumberOfQuestions(e.target.value)}
                 />
               </div>
+
+              <div className="form-group">
+                <label>Language</label>
+                <select value={language} onChange={e => setLanguage(e.target.value)}>
+                  <option value="en">English</option>
+                  <option value="ta">தமிழ் (Tamil)</option>
+                </select>
+              </div>
             </div>
+
+            {batchFallback && batchFallbackReason && (
+              <div className="alert alert-error" style={{ marginTop: 8, marginBottom: 8, fontSize: '0.8rem' }}>
+                ⚠️ Gemini unavailable — showing Rule-Based Fallback questions: {batchFallbackReason}
+              </div>
+            )}
+            {generatedList.length > 0 && (
+              <div style={{ fontSize: '0.76rem', color: batchSchemaOk ? 'var(--green)' : '#f59e0b', marginBottom: 6 }}>
+                {batchSchemaOk
+                  ? '✓ Formal Draft-07 JSON Schema & semantic validation passed'
+                  : 'ℹ️ Fallback questions generated locally; review carefully before approving.'}
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
               <button type="submit" className="btn btn-primary ai-gen-submit-btn" style={{ marginTop: 0, flex: 2 }} disabled={loading}>

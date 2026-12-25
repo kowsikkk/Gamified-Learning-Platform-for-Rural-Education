@@ -23,7 +23,7 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
     private static final String EMBED_ENDPOINT_TEMPLATE =
             "https://generativelanguage.googleapis.com/v1beta/models/%s:embedContent";
 
-    @Value("${ai.external.enabled:false}")
+    @Value("${ai.external.enabled:true}")
     private boolean externalAiEnabled = true;
 
     @Value("${gemini.api-key:}")
@@ -35,8 +35,23 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
     private final RestTemplate restTemplate;
 
     @Autowired
+    public GeminiEmbeddingProvider(RestTemplateBuilder restTemplateBuilder,
+                                   @Value("${gemini.timeout-ms:12000}") long timeoutMs) {
+        long safeTimeout = Math.max(2000L, timeoutMs);
+        this.restTemplate = restTemplateBuilder
+                .setConnectTimeout(java.time.Duration.ofMillis(Math.min(5000L, safeTimeout)))
+                .setReadTimeout(java.time.Duration.ofMillis(safeTimeout))
+                .build();
+    }
+
     public GeminiEmbeddingProvider(RestTemplateBuilder restTemplateBuilder) {
-        this.restTemplate = restTemplateBuilder.build();
+        this(restTemplateBuilder, 12000L);
+    }
+
+    public String getConfiguredEmbeddingModel() {
+        if (embeddingModel == null || embeddingModel.isBlank()) return "";
+        String trimmed = embeddingModel.trim();
+        return trimmed.startsWith("models/") ? trimmed.substring("models/".length()) : trimmed;
     }
 
     @Override
@@ -54,6 +69,7 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
         return externalAiEnabled
                 && apiKey != null && !apiKey.trim().isEmpty()
                 && !apiKey.startsWith("YOUR_")
+                && !"your_api_key".equalsIgnoreCase(apiKey.trim())
                 && embeddingModel != null && !embeddingModel.trim().isEmpty();
     }
 

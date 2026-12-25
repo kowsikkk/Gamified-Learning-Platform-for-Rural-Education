@@ -247,7 +247,8 @@ public class RetrievalService {
         if (raw == null) {
             return "";
         }
-        String cleaned = PROMPT_INJECTION_PATTERN.matcher(raw).replaceAll("[filtered]");
+        String normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFC);
+        String cleaned = PROMPT_INJECTION_PATTERN.matcher(normalized).replaceAll("[filtered]");
         return cleaned.replaceAll("[\\p{Cntrl}&&[^\n\t]]", " ").trim();
     }
 

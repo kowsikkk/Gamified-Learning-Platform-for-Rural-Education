@@ -40,6 +40,9 @@ public class LearningRecommendation {
     private String subject;
     private Integer priority;
     private Double score;
+    private Double collaborativeScore;
+    @Column(length = 48)
+    private String recommendationSource; // HYBRID_CF_WEIGHTED, WEIGHTED_SCORING, RULE_BASED_COLD_START
 
     @Transient
     @Builder.Default

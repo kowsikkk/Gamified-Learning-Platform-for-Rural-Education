@@ -8,6 +8,7 @@ export const submitQuiz = (data) => api.post('/student/quiz/submit', data);
 export const getProgress = () => api.get('/student/progress');
 export const getBadges = () => api.get('/student/badges');
 export const getLeaderboard = () => api.get('/leaderboard');
+export const getLeaderboardPaged = (page = 0, size = 20) => api.get(`/leaderboard/paged?page=${page}&size=${size}`);
 
 // Feature 1 & 16: Offline Learning & Sync
 export const downloadLesson = (lessonId) => api.get(`/student/downloadLesson/${lessonId}`);

@@ -148,9 +148,9 @@ const RecommendationsWidget = () => {
           <div className="rec-title-wrap">
             <span className="rec-sparkle">✨</span>
             <h3 className="rec-title">Recommended For You</h3>
-            <span className="rec-ai-tag">Weighted AI Engine</span>
+            <span className="rec-ai-tag">Hybrid AI Engine</span>
             <span className={`rec-mode-pill ${mode === 'SERVER' ? 'mode-online' : 'mode-offline'}`}>
-              {mode === 'SERVER' ? '🌐 Online Server' : mode === 'OFFLINE_CACHED' ? '💾 Offline Cached' : '📴 Offline Local Rules'}
+              {mode === 'SERVER' ? '🌐 Online Hybrid (CF + Weighted)' : mode === 'OFFLINE_CACHED' ? '💾 Offline Cached' : '📴 Offline Local Rules'}
             </span>
           </div>
           <button
@@ -164,7 +164,7 @@ const RecommendationsWidget = () => {
         </div>
         <span className="rec-subtitle">
           {mode === 'SERVER'
-            ? 'Personalized using weighted quiz, completion, game, and recency scores'
+            ? 'Personalized using weighted scoring (6 factors), collaborative filtering, and cold-start rules'
             : 'Generated locally from your IndexedDB courses, downloaded lessons, and queued activity'}
         </span>
 
@@ -243,6 +243,7 @@ const RecommendationsWidget = () => {
                   <span className="rec-game-hint">
                     🎮 {rec.suggestedGame ? rec.suggestedGame.replace(/_/g, ' ') : 'Interactive Game'}
                     {displayScore ? ` • Score ${displayScore}` : ''}
+                    {rec.recommendationSource === 'HYBRID_CF_WEIGHTED' ? ' • CF+W' : rec.recommendationSource === 'RULE_BASED_COLD_START' ? ' • Starter' : ''}
                   </span>
                   <span className="rec-start-btn">Start →</span>
                 </div>

@@ -199,6 +199,21 @@ const Quiz = () => {
         </div>
       )}
 
+      {state?.recommendedDifficulty && (
+        <div style={{
+          background: 'rgba(139, 92, 246, 0.12)', border: '1px solid rgba(167, 139, 250, 0.45)',
+          color: 'var(--text-primary)', padding: '6px 14px', borderRadius: 8,
+          marginBottom: 14, fontSize: '0.82rem', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8
+        }}>
+          <span>🧠 Adaptive Target: <strong>{state.recommendedDifficulty}</strong></span>
+          {state.masteryProbability !== undefined && state.masteryProbability !== null && (
+            <span style={{ color: '#a78bfa', fontWeight: 600 }}>
+              BKT Mastery P(L): {Math.round(state.masteryProbability * 100)}%
+            </span>
+          )}
+        </div>
+      )}
+
       <GameComponent
         questions={questions}
         onFinish={handleFinish}

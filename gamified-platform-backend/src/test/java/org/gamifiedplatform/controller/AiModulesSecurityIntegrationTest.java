@@ -274,6 +274,22 @@ class AiModulesSecurityIntegrationTest {
             };
         }
 
+        @Bean
+        org.gamifiedplatform.ai.provider.impl.GeminiAIProvider geminiAIProvider() {
+            return new org.gamifiedplatform.ai.provider.impl.GeminiAIProvider(
+                    new org.gamifiedplatform.ai.provider.impl.RuleBasedEducationalAIProvider(),
+                    new org.gamifiedplatform.ai.parser.ResponseParser(),
+                    new org.springframework.boot.web.client.RestTemplateBuilder()
+            );
+        }
+
+        @Bean
+        org.gamifiedplatform.ai.embedding.GeminiEmbeddingProvider geminiEmbeddingProvider() {
+            return new org.gamifiedplatform.ai.embedding.GeminiEmbeddingProvider(
+                    new org.springframework.boot.web.client.RestTemplateBuilder()
+            );
+        }
+
         @SuppressWarnings("unchecked")
         private static <T> T simpleProxy(Class<T> type) {
             return (T) Proxy.newProxyInstance(

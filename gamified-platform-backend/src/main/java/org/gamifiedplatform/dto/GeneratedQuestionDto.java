@@ -22,6 +22,9 @@ public class GeneratedQuestionDto {
     private String provider;
     @Builder.Default
     private boolean fallbackUsed = false;
+    private String fallbackReason;
+    @Builder.Default
+    private boolean schemaValidated = false;
     @Builder.Default
     private Integer xpReward = 20;
 }

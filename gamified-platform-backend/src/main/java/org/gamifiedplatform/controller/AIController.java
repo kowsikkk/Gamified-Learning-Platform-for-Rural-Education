@@ -26,6 +26,22 @@ public class AIController {
     private final StudentAccessService studentAccessService;
     private final LessonService lessonService;
     private final CourseService courseService;
+    private final org.gamifiedplatform.ai.provider.impl.GeminiAIProvider geminiAIProvider;
+    private final org.gamifiedplatform.ai.embedding.GeminiEmbeddingProvider geminiEmbeddingProvider;
+
+    // Safe AI configuration status endpoint (never exposes any API keys)
+    @GetMapping("/status")
+    public ResponseEntity<ApiResponse<java.util.Map<String, Object>>> getAiStatus() {
+        java.util.Map<String, Object> status = new java.util.LinkedHashMap<>();
+        status.put("externalEnabled", geminiAIProvider.isExternalEnabled());
+        status.put("geminiConfigured", geminiAIProvider.isAvailable());
+        status.put("model", geminiAIProvider.getConfiguredModel());
+        status.put("embeddingModelConfigured", geminiEmbeddingProvider.isAvailable());
+        status.put("embeddingModel", geminiEmbeddingProvider.getConfiguredEmbeddingModel());
+        status.put("retrievalMode", geminiEmbeddingProvider.isAvailable() ? "SEMANTIC_EMBEDDING" : "LOCAL_TFIDF_LEXICAL");
+        status.put("fallbackProvider", "RuleBasedEducationalAI");
+        return ResponseEntity.ok(ApiResponse.ok("AI status fetched", status));
+    }
 
     // Feature 1: AI Doubt Assistant Chat
     @PostMapping("/chat")

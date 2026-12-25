@@ -92,16 +92,23 @@ const TeacherStudents = () => {
 
               {adaptive.length > 0 && (
                 <div style={{ marginTop: 18 }}>
-                  <h4 style={{ marginBottom: 8 }}>🧠 Adaptive Difficulty Recommendations</h4>
-                  {adaptive.map(rec => (
-                    <div key={rec.lessonId} style={{ padding: '8px 10px', marginBottom: 8, background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 600 }}>
-                        <span>{rec.lessonTitle}</span>
-                        <span style={{ color: 'var(--accent)' }}>{rec.recommendedDifficulty} ({rec.action})</span>
+                  <h4 style={{ marginBottom: 8 }}>🧠 BKT Topic Mastery &amp; Adaptive Difficulty</h4>
+                  {adaptive.map(rec => {
+                    const pPct = rec.masteryProbability !== undefined && rec.masteryProbability !== null
+                      ? Math.round(rec.masteryProbability * 100)
+                      : null;
+                    return (
+                      <div key={rec.lessonId} style={{ padding: '8px 10px', marginBottom: 8, background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 600, gap: 8, flexWrap: 'wrap' }}>
+                          <span>{rec.lessonTitle}</span>
+                          <span style={{ color: 'var(--accent)' }}>
+                            {pPct !== null ? `P(L)=${pPct}% • ` : ''}{rec.recommendedDifficulty} ({rec.action})
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 4 }}>{rec.explanation}</div>
                       </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 4 }}>{rec.explanation}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </>

@@ -24,4 +24,7 @@ public class StoryResponseDto {
     private String provider;
     @Builder.Default
     private boolean fallbackUsed = false;
+    private String fallbackReason;
+    @Builder.Default
+    private boolean schemaValidated = false;
 }

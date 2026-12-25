@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.gamifiedplatform.ai.parser.ResponseParser;
+import org.gamifiedplatform.ai.prompt.PromptBuilder;
 import org.gamifiedplatform.ai.provider.AIProvider;
 import org.gamifiedplatform.dto.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +16,7 @@ import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Duration;
 import java.util.*;
 
 @Slf4j
@@ -25,7 +27,7 @@ public class GeminiAIProvider implements AIProvider {
     private static final String GEMINI_ENDPOINT_TEMPLATE =
             "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
 
-    @Value("${ai.external.enabled:false}")
+    @Value("${ai.external.enabled:true}")
     private boolean externalAiEnabled = true;
 
     @Value("${gemini.api-key:}")
@@ -37,21 +39,35 @@ public class GeminiAIProvider implements AIProvider {
     @Value("${gemini.max-retries:1}")
     private int maxRetries = 1;
 
+    @Value("${ai.quiz.max-schema-retries:1}")
+    private int maxSchemaRetries = 1;
+
     private final RuleBasedEducationalAIProvider fallbackProvider;
     private final ResponseParser responseParser;
+    private final PromptBuilder promptBuilder;
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Autowired
     public GeminiAIProvider(RuleBasedEducationalAIProvider fallbackProvider,
                             ResponseParser responseParser,
-                            RestTemplateBuilder restTemplateBuilder) {
+                            RestTemplateBuilder restTemplateBuilder,
+                            @Value("${gemini.timeout-ms:12000}") long timeoutMs) {
         this.fallbackProvider = fallbackProvider;
         this.responseParser = responseParser;
+        this.promptBuilder = new PromptBuilder();
+        long safeTimeout = Math.max(2000L, timeoutMs);
         this.restTemplate = restTemplateBuilder
-                .setConnectTimeout(java.time.Duration.ofMillis(5000))
-                .setReadTimeout(java.time.Duration.ofMillis(12000))
+                .setConnectTimeout(Duration.ofMillis(Math.min(5000L, safeTimeout)))
+                .setReadTimeout(Duration.ofMillis(safeTimeout))
                 .build();
+    }
+
+    /** Backward-compatible constructor for existing tests calling 3-arg constructor directly. */
+    public GeminiAIProvider(RuleBasedEducationalAIProvider fallbackProvider,
+                            ResponseParser responseParser,
+                            RestTemplateBuilder restTemplateBuilder) {
+        this(fallbackProvider, responseParser, restTemplateBuilder, 12000L);
     }
 
     @Override
@@ -59,20 +75,33 @@ public class GeminiAIProvider implements AIProvider {
         return "GoogleGeminiAI";
     }
 
+    public boolean isExternalEnabled() {
+        return externalAiEnabled;
+    }
+
+    public String getConfiguredModel() {
+        return resolveModelName();
+    }
+
     @Override
     public boolean isAvailable() {
-        return externalAiEnabled && apiKey != null && !apiKey.trim().isEmpty() && !apiKey.startsWith("YOUR_");
+        return externalAiEnabled && apiKey != null && !apiKey.trim().isEmpty()
+                && !apiKey.startsWith("YOUR_") && !"your_api_key".equalsIgnoreCase(apiKey.trim());
     }
 
     @Override
     public AIChatResponseDto generateChatAnswer(AIChatRequestDto request, String prompt) {
-        String generatedText = callGeminiApi(prompt);
-        if (generatedText != null) {
+        GeminiCallResult call = callGeminiApiWithStatus(prompt);
+        if (call.text() != null) {
             return AIChatResponseDto.builder()
-                    .answer(generatedText)
+                    .answer(call.text())
                     .relatedTips(List.of(
-                            "Try connecting this concept with your everyday village surroundings!",
-                            "Complete the lesson game to test your mastery."
+                            "ta".equalsIgnoreCase(request.getLanguage())
+                                    ? "இந்தக் கருத்தை உங்கள் அன்றாட கிராமப்புற வாழ்க்கையோடு இணைத்துப் பாருங்கள்!"
+                                    : "Try connecting this concept with your everyday village surroundings!",
+                            "ta".equalsIgnoreCase(request.getLanguage())
+                                    ? "விளையாட்டை முடித்து உங்கள் தேர்ச்சியைச் சோதியுங்கள்."
+                                    : "Complete the lesson game to test your mastery."
                     ))
                     .studentClass(request.getStudentClass())
                     .lessonId(request.getLessonId())
@@ -86,72 +115,99 @@ public class GeminiAIProvider implements AIProvider {
         AIChatResponseDto fallback = fallbackProvider.generateChatAnswer(request, prompt);
         fallback.setProvider(fallbackProvider.getProviderName());
         fallback.setFallbackUsed(true);
+        fallback.setFallbackReason(call.errorReason());
         return fallback;
     }
 
     @Override
     public StoryResponseDto generateStory(StoryRequestDto request, String prompt) {
-        String jsonPrompt = prompt + "\nRespond with STRICT JSON format: {\"title\":\"...\", \"characters\":[\"...\"], \"storyText\":\"...\", \"learningObjective\":\"...\", \"examples\":[\"...\"], \"moral\":\"...\", \"summary\":\"...\"}";
-        String text = callGeminiApi(jsonPrompt);
-        if (text != null) {
-            StoryResponseDto parsed = responseParser.parseStory(text);
-            if (parsed != null) {
-                parsed.setClassLevel("Class " + (request.getStudentClass() != null ? request.getStudentClass() : "5"));
-                parsed.setLanguage(request.getLanguage());
-                parsed.setProvider(getProviderName());
-                parsed.setFallbackUsed(false);
-                return parsed;
+        String basePrompt = prompt + "\nRespond with STRICT JSON format matching schema: {\"title\":\"...\", \"characters\":[\"...\"], \"storyText\":\"...\", \"learningObjective\":\"...\", \"examples\":[\"...\"], \"moral\":\"...\", \"summary\":\"...\"}";
+        String activePrompt = basePrompt;
+        String lastFailureReason = null;
+
+        int totalAttempts = 1 + Math.max(0, maxSchemaRetries);
+        for (int attempt = 1; attempt <= totalAttempts; attempt++) {
+            GeminiCallResult call = callGeminiApiWithStatus(activePrompt);
+            if (call.text() == null) {
+                lastFailureReason = call.errorReason();
+                break;
             }
-            log.warn("Gemini story response could not be parsed for model '{}'. Falling back to {}.",
-                    resolveModelName(), fallbackProvider.getProviderName());
+            ResponseParser.StoryParseResult parsed = responseParser.parseStoryWithValidation(call.text());
+            if (parsed.story() != null) {
+                StoryResponseDto story = parsed.story();
+                story.setClassLevel("Class " + (request.getStudentClass() != null ? request.getStudentClass() : "5"));
+                story.setLanguage(request.getLanguage());
+                story.setProvider(getProviderName());
+                story.setFallbackUsed(false);
+                story.setSchemaValidated(true);
+                return story;
+            }
+            lastFailureReason = "Gemini story failed JSON Schema validation: " + parsed.validation().summary();
+            log.warn("Gemini story schema validation failed for model '{}' (attempt {}/{}): {}",
+                    resolveModelName(), attempt, totalAttempts, parsed.validation().summary());
+            if (attempt < totalAttempts) {
+                activePrompt = promptBuilder.buildSchemaRepairPrompt(basePrompt, parsed.validation().errors());
+            }
         }
 
         StoryResponseDto fallback = fallbackProvider.generateStory(request, prompt);
         fallback.setProvider(fallbackProvider.getProviderName());
         fallback.setFallbackUsed(true);
+        fallback.setFallbackReason(lastFailureReason != null ? lastFailureReason : "Gemini story generation unavailable");
+        fallback.setSchemaValidated(false);
         return fallback;
     }
 
     @Override
     public List<GeneratedQuestionDto> generateQuestions(QuestionGenerateRequestDto request, String prompt) {
-        String jsonPrompt = prompt + "\nRespond with STRICT JSON array of objects: [{\"question\":\"...\", \"option1\":\"...\", \"option2\":\"...\", \"option3\":\"...\", \"option4\":\"...\", \"correctAnswer\":\"...\", \"explanation\":\"...\", \"difficulty\":\"" + request.getDifficulty() + "\", \"xpReward\":20}]";
-        String text = callGeminiApi(jsonPrompt);
-        if (text != null) {
-            List<GeneratedQuestionDto> parsed = responseParser.parseAndValidateQuestions(text, request, Set.of());
-            if (parsed != null && !parsed.isEmpty()) {
-                for (GeneratedQuestionDto q : parsed) {
+        String diff = request.getDifficulty() != null ? request.getDifficulty() : "MEDIUM";
+        String qType = request.getQuestionType() != null ? request.getQuestionType() : "MCQ";
+        String basePrompt = prompt + "\nRespond with STRICT JSON array matching schema: [{\"question\":\"...\", \"option1\":\"...\", \"option2\":\"...\", \"option3\":\"...\", \"option4\":\"...\", \"correctAnswer\":\"...\", \"explanation\":\"...\", \"questionType\":\"" + qType + "\", \"difficulty\":\"" + diff + "\", \"xpReward\":20}]";
+        String activePrompt = basePrompt;
+        String lastFailureReason = null;
+
+        int totalAttempts = 1 + Math.max(0, maxSchemaRetries);
+        for (int attempt = 1; attempt <= totalAttempts; attempt++) {
+            GeminiCallResult call = callGeminiApiWithStatus(activePrompt);
+            if (call.text() == null) {
+                lastFailureReason = call.errorReason();
+                break;
+            }
+            ResponseParser.QuestionParseResult parsed = responseParser.parseQuestionsWithValidation(call.text(), request, Set.of());
+            if (parsed.questions() != null && !parsed.questions().isEmpty()) {
+                for (GeneratedQuestionDto q : parsed.questions()) {
                     q.setProvider(getProviderName());
                     q.setFallbackUsed(false);
+                    q.setSchemaValidated(true);
                 }
-                return parsed;
+                return parsed.questions();
             }
-            log.warn("Gemini question generation response could not be parsed for model '{}'. Falling back to {}.",
-                    resolveModelName(), fallbackProvider.getProviderName());
+            lastFailureReason = "Gemini quiz output failed JSON Schema validation: " + parsed.validation().summary();
+            log.warn("Gemini quiz schema validation failed for model '{}' (attempt {}/{}): {}",
+                    resolveModelName(), attempt, totalAttempts, parsed.validation().summary());
+            if (attempt < totalAttempts) {
+                activePrompt = promptBuilder.buildSchemaRepairPrompt(basePrompt, parsed.validation().errors());
+            }
         }
 
         List<GeneratedQuestionDto> fallback = fallbackProvider.generateQuestions(request, prompt);
         for (GeneratedQuestionDto q : fallback) {
             q.setProvider(fallbackProvider.getProviderName());
             q.setFallbackUsed(true);
+            q.setFallbackReason(lastFailureReason != null ? lastFailureReason : "Gemini quiz generation unavailable");
+            q.setSchemaValidated(false);
         }
         return fallback;
     }
 
-    /**
-     * Executes a generateContent request against the configured Gemini model using header-based authentication.
-     *
-     * @return extracted generated text, or {@code null} when Gemini is unavailable or the request fails.
-     */
-    private String callGeminiApi(String promptText) {
+    private GeminiCallResult callGeminiApiWithStatus(String promptText) {
         if (!externalAiEnabled) {
-            log.debug("External Gemini AI is disabled (ai.external.enabled=false). Using {}.",
-                    fallbackProvider.getProviderName());
-            return null;
+            return GeminiCallResult.error("External Gemini AI is disabled (AI_EXTERNAL_ENABLED=false).");
         }
         if (!isAvailable()) {
-            log.warn("Gemini API key is not configured. Using fallback provider {}.",
+            log.warn("GEMINI_API_KEY is not configured. Using transparent fallback provider {}.",
                     fallbackProvider.getProviderName());
-            return null;
+            return GeminiCallResult.error("GEMINI_API_KEY is not configured on the backend server.");
         }
 
         String targetModel = resolveModelName();
@@ -166,40 +222,42 @@ public class GeminiAIProvider implements AIProvider {
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(reqBody, headers);
 
         int attempts = Math.max(1, maxRetries + 1);
+        String lastError = "Gemini API request failed.";
         for (int attempt = 1; attempt <= attempts; attempt++) {
             try {
                 ResponseEntity<Map> response = restTemplate.postForEntity(url, entity, Map.class);
                 if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-                    log.error("Gemini API returned non-success status {} or empty body for model '{}' (attempt {}/{}). Using fallback provider {}.",
-                            response.getStatusCode().value(), targetModel, attempt, attempts, fallbackProvider.getProviderName());
+                    lastError = "Gemini API returned HTTP " + response.getStatusCode().value() + " for model '" + targetModel + "'.";
+                    log.error("{} (attempt {}/{}).", lastError, attempt, attempts);
                     if (response.getStatusCode().is5xxServerError() && attempt < attempts) continue;
-                    return null;
+                    return GeminiCallResult.error(lastError);
                 }
 
                 String generatedText = extractTextFromGeminiResponse(response.getBody());
                 if (generatedText == null || generatedText.trim().isEmpty()) {
-                    log.warn("Gemini API returned HTTP {} for model '{}' without candidate text. Using fallback provider {}.",
-                            response.getStatusCode().value(), targetModel, fallbackProvider.getProviderName());
-                    return null;
+                    lastError = "Gemini API returned empty candidate text for model '" + targetModel + "'.";
+                    log.warn(lastError);
+                    return GeminiCallResult.error(lastError);
                 }
-                return generatedText.trim();
+                return GeminiCallResult.ok(generatedText.trim());
             } catch (HttpStatusCodeException e) {
                 int status = e.getStatusCode().value();
+                String detail = extractSafeErrorMessage(e);
+                lastError = "Gemini API HTTP " + status + " for model '" + targetModel + "': " + detail;
                 boolean retryable = (status == 429 || status >= 500) && attempt < attempts;
-                log.error("Gemini API request failed for model '{}' with HTTP status {} (attempt {}/{}): {}.",
-                        targetModel, status, attempt, attempts, extractSafeErrorMessage(e));
-                if (!retryable) return null;
+                log.error("{} (attempt {}/{}).", lastError, attempt, attempts);
+                if (!retryable) return GeminiCallResult.error(lastError);
             } catch (RestClientException e) {
-                log.error("Gemini API request failed for model '{}' due to client/network error ({}, attempt {}/{}).",
-                        targetModel, e.getClass().getSimpleName(), attempt, attempts);
-                if (attempt >= attempts) return null;
+                lastError = "Gemini API unreachable or timed out (" + e.getClass().getSimpleName() + ").";
+                log.error("{} (model '{}', attempt {}/{}).", lastError, targetModel, attempt, attempts);
+                if (attempt >= attempts) return GeminiCallResult.error(lastError);
             } catch (Exception e) {
-                log.error("Unexpected error calling Gemini API for model '{}' ({}). Using fallback provider {}.",
-                        targetModel, e.getClass().getSimpleName(), fallbackProvider.getProviderName());
-                return null;
+                lastError = "Unexpected Gemini API error (" + e.getClass().getSimpleName() + ").";
+                log.error("{} (model '{}').", lastError, targetModel);
+                return GeminiCallResult.error(lastError);
             }
         }
-        return null;
+        return GeminiCallResult.error(lastError);
     }
 
     private String resolveModelName() {
@@ -224,9 +282,7 @@ public class GeminiAIProvider implements AIProvider {
                 if (!combined.isEmpty()) {
                     return redactApiKey(combined);
                 }
-            } catch (Exception ignored) {
-                // Fall back to HTTP status text when error body is not JSON
-            }
+            } catch (Exception ignored) {}
         }
         String statusText = e.getStatusText();
         return (statusText != null && !statusText.isEmpty()) ? statusText : "HTTP request failed";
@@ -257,5 +313,10 @@ public class GeminiAIProvider implements AIProvider {
             log.warn("Failed to extract text from Gemini response ({}).", e.getClass().getSimpleName());
         }
         return null;
+    }
+
+    private record GeminiCallResult(String text, String errorReason) {
+        static GeminiCallResult ok(String text) { return new GeminiCallResult(text, null); }
+        static GeminiCallResult error(String reason) { return new GeminiCallResult(null, reason); }
     }
 }

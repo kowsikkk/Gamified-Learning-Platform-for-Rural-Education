@@ -97,6 +97,7 @@ public class DoubtAssistantService {
             response = aiProvider.generateChatAnswer(req, groundedPrompt);
             response.setContextGrounded(true);
             response.setEmbeddingProvider(retrieval.embeddingProviderName());
+            response.setRetrievalMode(retrieval.neuralEmbeddingUsed() ? "SEMANTIC_EMBEDDING" : "LOCAL_TFIDF_LEXICAL");
             response.setMatchedPassages(toPassageDtos(retrieval.passages()));
         }
 
@@ -164,6 +165,7 @@ public class DoubtAssistantService {
                 .fallbackUsed(false)
                 .contextGrounded(false)
                 .embeddingProvider(retrieval.embeddingProviderName())
+                .retrievalMode("CONTEXT_GUARD_NO_MATCH")
                 .matchedPassages(List.of())
                 .build();
     }
