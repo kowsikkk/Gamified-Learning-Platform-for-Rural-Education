@@ -101,7 +101,7 @@ const ProfileModal = ({ onClose }) => {
       }
     };
     fetchAll();
-  }, [role, updateUser]);
+  }, [role, updateUser, user?.email, user?.name]);
 
   const notify = (text, type = 'success') => {
     setMsg({ text, type });
