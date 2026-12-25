@@ -1,0 +1,40 @@
+# Build artifacts
+target/
+build/
+
+# Tests (skipped during Docker image build)
+src/test/
+
+# IDE and editor files
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+.classpath
+.project
+.settings/
+
+# Git and documentation
+.git/
+.gitignore
+.gitattributes
+HELP.md
+*.md
+
+# Local environment files and secrets
+.env
+.env.*
+application-local.properties
+application-local.yml
+application-secret.properties
+application-prod.properties
+*.pem
+*.key
+*.p12
+*.jks
+
+# Logs and OS junk
+*.log
+.DS_Store
+Thumbs.db

@@ -21,6 +21,11 @@ public class PublicController {
     private final CertificateService certificateService;
     private final ParentAccountService parentAccountService;
 
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, String>> health() {
+        return ResponseEntity.ok(Map.of("status", "UP"));
+    }
+
     @GetMapping("/verify-certificate/{code}")
     public ResponseEntity<ApiResponse<CertificateVerifyResponseDto>> verifyCertificate(@PathVariable String code) {
         return ResponseEntity.ok(ApiResponse.ok("Verification completed", certificateService.verifyCertificate(code)));

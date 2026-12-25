@@ -23,6 +23,9 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
     private static final String EMBED_ENDPOINT_TEMPLATE =
             "https://generativelanguage.googleapis.com/v1beta/models/%s:embedContent";
 
+    @Value("${ai.external.enabled:false}")
+    private boolean externalAiEnabled = true;
+
     @Value("${gemini.api-key:}")
     private String apiKey;
 
@@ -48,7 +51,8 @@ public class GeminiEmbeddingProvider implements EmbeddingProvider {
 
     @Override
     public boolean isAvailable() {
-        return apiKey != null && !apiKey.trim().isEmpty()
+        return externalAiEnabled
+                && apiKey != null && !apiKey.trim().isEmpty()
                 && !apiKey.startsWith("YOUR_")
                 && embeddingModel != null && !embeddingModel.trim().isEmpty();
     }

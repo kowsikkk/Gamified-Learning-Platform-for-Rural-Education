@@ -66,7 +66,11 @@ const ProfileModal = ({ onClose }) => {
     const fetchAll = async () => {
       try {
         if (role === 'ADMIN') {
-          setProfile({ name: 'Administrator', email: 'admin@gmail.com', role: 'ADMIN' });
+          setProfile({
+            name: user?.name || 'Administrator',
+            email: user?.email || '',
+            role: 'ADMIN'
+          });
           setLoading(false);
           return;
         }
@@ -210,8 +214,8 @@ const ProfileModal = ({ onClose }) => {
               <div className="pm-profile-view">
                 {role === 'ADMIN' && (
                   <div className="pm-info-grid">
-                    <InfoRow label={t('profile')}  value="Administrator" />
-                    <InfoRow label="Email" value="admin@gmail.com" />
+                    <InfoRow label={t('profile')}  value={profile?.name || user?.name || 'Administrator'} />
+                    <InfoRow label="Email" value={profile?.email || user?.email || '—'} />
                     <InfoRow label="Role"  value="Platform Admin" color="var(--purple)" />
                   </div>
                 )}

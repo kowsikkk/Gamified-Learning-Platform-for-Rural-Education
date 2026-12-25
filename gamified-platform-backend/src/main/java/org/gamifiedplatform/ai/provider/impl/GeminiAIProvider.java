@@ -25,6 +25,9 @@ public class GeminiAIProvider implements AIProvider {
     private static final String GEMINI_ENDPOINT_TEMPLATE =
             "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent";
 
+    @Value("${ai.external.enabled:false}")
+    private boolean externalAiEnabled = true;
+
     @Value("${gemini.api-key:}")
     private String apiKey;
 
@@ -58,7 +61,7 @@ public class GeminiAIProvider implements AIProvider {
 
     @Override
     public boolean isAvailable() {
-        return apiKey != null && !apiKey.trim().isEmpty() && !apiKey.startsWith("YOUR_");
+        return externalAiEnabled && apiKey != null && !apiKey.trim().isEmpty() && !apiKey.startsWith("YOUR_");
     }
 
     @Override
@@ -140,6 +143,11 @@ public class GeminiAIProvider implements AIProvider {
      * @return extracted generated text, or {@code null} when Gemini is unavailable or the request fails.
      */
     private String callGeminiApi(String promptText) {
+        if (!externalAiEnabled) {
+            log.debug("External Gemini AI is disabled (ai.external.enabled=false). Using {}.",
+                    fallbackProvider.getProviderName());
+            return null;
+        }
         if (!isAvailable()) {
             log.warn("Gemini API key is not configured. Using fallback provider {}.",
                     fallbackProvider.getProviderName());

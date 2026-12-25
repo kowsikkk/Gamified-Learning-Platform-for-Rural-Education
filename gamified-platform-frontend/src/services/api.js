@@ -4,9 +4,10 @@ import axios from 'axios';
 // (works seamlessly with CRA dev proxy AND Nginx reverse proxy in Docker).
 const BASE_URL = process.env.REACT_APP_API_BASE_URL || '';
 
+// Timeout set to 90s to accommodate Render Free cold starts without auto-retrying non-idempotent requests.
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 15000
+  timeout: 90000
 });
 
 const AUTH_KEYS = [
