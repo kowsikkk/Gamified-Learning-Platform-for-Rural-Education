@@ -31,4 +31,10 @@ public class Parent {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role = Role.PARENT;
+
+    @Builder.Default
+    private Boolean accountActivated = true;
+
+    @Builder.Default
+    private Boolean emailVerified = true;
 }

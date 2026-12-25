@@ -3,6 +3,7 @@ package org.gamifiedplatform.service;
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.dto.ChangePasswordRequest;
 import org.gamifiedplatform.dto.TeacherRequest;
+import org.gamifiedplatform.dto.TeacherUpdateRequest;
 import org.gamifiedplatform.dto.UpdateProfileRequest;
 import org.gamifiedplatform.entity.Role;
 import org.gamifiedplatform.entity.Teacher;
@@ -21,17 +22,21 @@ public class TeacherService {
     private final PasswordEncoder encoder;
 
     public Teacher create(TeacherRequest req) {
-        if (teacherRepo.existsByEmail(req.getEmail()))
-            throw new RuntimeException("Email already exists: " + req.getEmail());
+        String email = req.getEmail().trim().toLowerCase();
+        if (teacherRepo.existsByEmail(email))
+            throw new RuntimeException("Email already exists: " + email);
         Teacher teacher = Teacher.builder()
-                .name(req.getName()).email(req.getEmail())
+                .name(req.getName().trim())
+                .email(email)
                 .password(encoder.encode(req.getPassword()))
-                .subject(req.getSubject()).role(Role.TEACHER).build();
+                .subject(req.getSubject())
+                .role(Role.TEACHER)
+                .build();
         return teacherRepo.save(teacher);
     }
 
     public Teacher getByEmail(String email) {
-        return teacherRepo.findByEmail(email)
+        return teacherRepo.findByEmail(email.trim().toLowerCase())
                 .orElseThrow(() -> new RuntimeException("Teacher not found"));
     }
 
@@ -45,8 +50,8 @@ public class TeacherService {
     @Transactional
     public Teacher updateProfile(String email, UpdateProfileRequest req) {
         Teacher teacher = getByEmail(email);
-        if (req.getName() != null && !req.getName().isBlank()) teacher.setName(req.getName());
-        if (req.getSubject() != null && !req.getSubject().isBlank()) teacher.setSubject(req.getSubject());
+        if (req.getName() != null && !req.getName().isBlank()) teacher.setName(req.getName().trim());
+        if (req.getSubject() != null && !req.getSubject().isBlank()) teacher.setSubject(req.getSubject().trim());
         return teacherRepo.save(teacher);
     }
 
@@ -61,10 +66,20 @@ public class TeacherService {
 
     public Teacher update(Long id, TeacherRequest req) {
         Teacher teacher = getById(id);
-        teacher.setName(req.getName());
+        teacher.setName(req.getName().trim());
         teacher.setSubject(req.getSubject());
         if (req.getPassword() != null && !req.getPassword().isBlank())
             teacher.setPassword(encoder.encode(req.getPassword()));
+        return teacherRepo.save(teacher);
+    }
+
+    public Teacher update(Long id, TeacherUpdateRequest req) {
+        Teacher teacher = getById(id);
+        teacher.setName(req.getName().trim());
+        teacher.setSubject(req.getSubject());
+        if (req.getPassword() != null && !req.getPassword().isBlank()) {
+            teacher.setPassword(encoder.encode(req.getPassword()));
+        }
         return teacherRepo.save(teacher);
     }
 

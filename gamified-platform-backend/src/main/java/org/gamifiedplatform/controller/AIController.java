@@ -4,12 +4,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.dto.*;
 import org.gamifiedplatform.entity.AIChatHistory;
+import org.gamifiedplatform.entity.Lesson;
 import org.gamifiedplatform.entity.Quiz;
 import org.gamifiedplatform.entity.Student;
 import org.gamifiedplatform.response.ApiResponse;
-import org.gamifiedplatform.service.AIService;
-import org.gamifiedplatform.service.StudentAccessService;
-import org.gamifiedplatform.service.StudentService;
+import org.gamifiedplatform.service.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -25,6 +24,8 @@ public class AIController {
     private final AIService aiService;
     private final StudentService studentService;
     private final StudentAccessService studentAccessService;
+    private final LessonService lessonService;
+    private final CourseService courseService;
 
     // Feature 1: AI Doubt Assistant Chat
     @PostMapping("/chat")
@@ -34,9 +35,9 @@ public class AIController {
             throw new AccessDeniedException("Authentication required to use AI Doubt Assistant");
         }
         Student student = null;
-        try {
+        if (studentAccessService.hasRole(auth, "ROLE_STUDENT")) {
             student = studentService.getProfile(auth.getName());
-        } catch (Exception ignored) {}
+        }
         AIChatResponseDto response = aiService.askAI(student, request);
         return ResponseEntity.ok(ApiResponse.ok("AI response generated", response));
     }
@@ -62,16 +63,32 @@ public class AIController {
         return ResponseEntity.ok(ApiResponse.ok("Student AI chat history fetched", history));
     }
 
-    // Feature 3: AI Quiz Question Generator (For Teachers & Admins)
+    // Feature 3: AI Quiz Question Generator (For Teachers & Admins; enforces lesson ownership)
     @PostMapping("/question-generator")
-    public ResponseEntity<ApiResponse<List<GeneratedQuestionDto>>> generateQuestions(@RequestBody QuestionGenerateRequestDto request) {
+    public ResponseEntity<ApiResponse<List<GeneratedQuestionDto>>> generateQuestions(
+            Authentication auth,
+            @RequestBody QuestionGenerateRequestDto request) {
+        if (request != null && request.getLessonId() != null) {
+            Lesson lesson = lessonService.getById(request.getLessonId());
+            if (lesson.getCourse() != null) {
+                courseService.assertCanManageCourse(auth, lesson.getCourse());
+            }
+        }
         List<GeneratedQuestionDto> questions = aiService.generateQuestions(request);
         return ResponseEntity.ok(ApiResponse.ok("Questions generated successfully", questions));
     }
 
     // Feature 3: Explicit Teacher Approval & Save for AI-Generated Questions
     @PostMapping("/question-generator/approve")
-    public ResponseEntity<ApiResponse<List<Quiz>>> approveGeneratedQuestions(@Valid @RequestBody QuizApprovalRequest request) {
+    public ResponseEntity<ApiResponse<List<Quiz>>> approveGeneratedQuestions(
+            Authentication auth,
+            @Valid @RequestBody QuizApprovalRequest request) {
+        if (request.getLessonId() != null) {
+            Lesson lesson = lessonService.getById(request.getLessonId());
+            if (lesson.getCourse() != null) {
+                courseService.assertCanManageCourse(auth, lesson.getCourse());
+            }
+        }
         List<Quiz> saved = aiService.approveGeneratedQuestions(request);
         return ResponseEntity.ok(ApiResponse.ok("Approved questions saved successfully", saved));
     }

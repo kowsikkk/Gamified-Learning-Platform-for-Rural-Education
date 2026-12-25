@@ -6,29 +6,28 @@ import './Student.css';
 
 const Leaderboard = () => {
   const { t } = useTranslation();
-  const [students, setStudents] = useState([]);
+  const [entries, setEntries] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const fetchLeaderboard = useCallback(() => {
     api.get('/leaderboard')
-      .then(r => setStudents(r.data.data || []))
-      .catch(() => setStudents([]))
+      .then(r => setEntries(r.data.data || []))
+      .catch(() => setEntries([]))
       .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
     fetchLeaderboard();
-
     const handleProfileChange = () => fetchLeaderboard();
     window.addEventListener('profilechanged', handleProfileChange);
     return () => window.removeEventListener('profilechanged', handleProfileChange);
   }, [fetchLeaderboard]);
 
-  const rankEmoji = (i) => {
-    if (i === 0) return '🥇';
-    if (i === 1) return '🥈';
-    if (i === 2) return '🥉';
-    return `#${i + 1}`;
+  const rankEmoji = (rank) => {
+    if (rank === 1) return '🥇';
+    if (rank === 2) return '🥈';
+    if (rank === 3) return '🥉';
+    return `#${rank}`;
   };
 
   if (loading) return <div className="loading">{t('loading')}</div>;
@@ -37,7 +36,7 @@ const Leaderboard = () => {
     <div className="page">
       <h1>🏆 {t('leaderboardTitle')}</h1>
       <div className="card">
-        {students.length === 0 ? (
+        {entries.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 48, color: 'var(--text-muted)' }}>
             <div style={{ fontSize: '3rem', marginBottom: 14 }}>🏆</div>
             <p>{t('leaderboardEmpty')}</p>
@@ -48,24 +47,26 @@ const Leaderboard = () => {
               <span style={{ width: 56 }}>{t('rank')}</span>
               <span style={{ flex: 1 }}>{t('student')}</span>
               <span style={{ width: 90, textAlign: 'right' }}>XP</span>
-              <span style={{ width: 80, textAlign: 'right' }}>{t('class')} / Lv</span>
+              <span style={{ width: 80, textAlign: 'right' }}>Lv</span>
             </div>
-            {students.map((s, i) => (
-              <div key={s.studentId || i} className={`leaderboard-row ${i < 3 ? `rank-${i+1}` : ''}`} style={{ display: 'flex', alignItems: 'center' }}>
-                <div className="leaderboard-rank" style={{ width: 56 }}>{rankEmoji(i)}</div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
-                  <AvatarDisplay avatar={s.avatar || 'boy'} frame={s.profileFrame || 'none'} size={34} />
-                  <div>
-                    <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{s.name}</div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>{s.school || 'Rural Model School'}</div>
+            {entries.map((entry, i) => {
+              const rank = entry.rank || i + 1;
+              return (
+                <div key={`${rank}-${entry.displayName || i}`} className={`leaderboard-row ${rank <= 3 ? `rank-${rank}` : ''}`} style={{ display: 'flex', alignItems: 'center' }}>
+                  <div className="leaderboard-rank" style={{ width: 56 }}>{rankEmoji(rank)}</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
+                    <AvatarDisplay avatar={entry.avatar || 'boy'} frame={entry.profileFrame || 'none'} size={34} />
+                    <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                      {entry.displayName || entry.name || 'Scholar'}
+                    </div>
+                  </div>
+                  <div className="leaderboard-xp" style={{ width: 90, textAlign: 'right' }}>⚡ {entry.xp}</div>
+                  <div style={{ width: 80, textAlign: 'right', color: 'var(--purple)', fontWeight: 600, fontSize: '0.9rem' }}>
+                    Lv.{entry.level || 1}
                   </div>
                 </div>
-                <div className="leaderboard-xp" style={{ width: 90, textAlign: 'right' }}>⚡ {s.xp}</div>
-                <div style={{ width: 80, textAlign: 'right', color: 'var(--purple)', fontWeight: 600, fontSize: '0.9rem' }}>
-                  Lv.{s.level || 1}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </>
         )}
       </div>

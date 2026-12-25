@@ -9,6 +9,7 @@ import AvatarDisplay from '../../components/AvatarDisplay';
 import StreakWidget from '../../components/StreakWidget';
 import DailyMissionsWidget from '../../components/DailyMissionsWidget';
 import RecommendationsWidget from '../../components/RecommendationsWidget';
+import AdaptiveLearningWidget from '../../components/AdaptiveLearningWidget';
 import './Student.css';
 
 const StudentDashboard = () => {
@@ -60,16 +61,18 @@ const StudentDashboard = () => {
       if (e.detail) setProfile(e.detail);
       else loadDashboardData();
     };
+    const handleOfflineLessonsChanged = () => {
+      offlineStorage.getDownloadedLessons().then(l => setDownloadedCount(l.length));
+    };
 
     window.addEventListener('synccompleted', handleSync);
     window.addEventListener('profilechanged', handleProfileChange);
-    window.addEventListener('offlinelessonschanged', () => {
-      offlineStorage.getDownloadedLessons().then(l => setDownloadedCount(l.length));
-    });
+    window.addEventListener('offlinelessonschanged', handleOfflineLessonsChanged);
 
     return () => {
       window.removeEventListener('synccompleted', handleSync);
       window.removeEventListener('profilechanged', handleProfileChange);
+      window.removeEventListener('offlinelessonschanged', handleOfflineLessonsChanged);
     };
   }, [location.key, loadDashboardData]);
 
@@ -127,6 +130,9 @@ const StudentDashboard = () => {
 
       {/* Feature 2: AI Personalized Learning Recommendations */}
       <RecommendationsWidget />
+
+      {/* Phase 5: Connected Adaptive Learning & Student Analytics */}
+      <AdaptiveLearningWidget />
 
       <div className="grid-2">
         <div className="card">

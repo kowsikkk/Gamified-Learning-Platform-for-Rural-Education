@@ -21,16 +21,20 @@ public class RecommendationService {
 
     @Transactional
     public List<LearningRecommendation> getRecommendationsForStudent(Student student) {
-        List<LearningRecommendation> computed = recommendationEngine.computeRecommendations(student);
-
-        // Clear existing stale recommendations and persist new ones
-        recommendationRepo.deleteByStudent_StudentId(student.getStudentId());
-        return recommendationRepo.saveAll(computed);
+        return refreshAndPersist(student);
     }
 
+    @Transactional
     public List<LearningRecommendation> getRecommendationsByStudentId(Long studentId) {
         Student s = studentRepo.findById(studentId).orElse(null);
         if (s == null) return List.of();
-        return getRecommendationsForStudent(s);
+        return refreshAndPersist(s);
+    }
+
+    private List<LearningRecommendation> refreshAndPersist(Student student) {
+        List<LearningRecommendation> computed = recommendationEngine.computeRecommendations(student);
+        recommendationRepo.deleteByStudent_StudentId(student.getStudentId());
+        recommendationRepo.flush();
+        return recommendationRepo.saveAll(computed);
     }
 }

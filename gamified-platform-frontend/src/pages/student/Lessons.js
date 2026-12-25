@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { getLessons, getProgress, downloadLesson } from '../../services/studentService';
+import { getLessons, getProgress, downloadLesson, getAdaptiveOverview } from '../../services/studentService';
 import { offlineStorage } from '../../utils/offlineStorage';
 import { audioEngine } from '../../utils/audioEngine';
 import { useTranslation } from '../../utils/i18n';
@@ -33,6 +33,7 @@ const Lessons = () => {
   const [lessons, setLessons] = useState([]);
   const [progressList, setProgressList] = useState([]);
   const [downloadedMap, setDownloadedMap] = useState({});
+  const [adaptiveMap, setAdaptiveMap] = useState({});
   const [downloadingId, setDownloadingId] = useState(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -63,6 +64,13 @@ const Lessons = () => {
       .then(([lRes, pRes]) => {
         setLessons(lRes.data.data || []);
         setProgressList(pRes.data.data || []);
+        getAdaptiveOverview()
+          .then(aRes => {
+            const map = {};
+            (aRes.data?.data || []).forEach(r => { map[r.lessonId] = r; });
+            setAdaptiveMap(map);
+          })
+          .catch(() => {});
       })
       .catch(async () => {
         // Offline Fallback: Load lessons from local IndexedDB
@@ -192,6 +200,18 @@ const Lessons = () => {
                         fontSize: '0.72rem', fontWeight: 600
                       }}>
                         ✓ {t('downloaded')}
+                      </span>
+                    )}
+                    {adaptiveMap[lesson.lessonId] && (
+                      <span
+                        title={adaptiveMap[lesson.lessonId].explanation}
+                        style={{
+                          background: 'rgba(139, 92, 246, 0.15)', color: '#a78bfa',
+                          border: '1px solid rgba(167, 139, 250, 0.5)', padding: '2px 8px', borderRadius: 12,
+                          fontSize: '0.72rem', fontWeight: 600
+                        }}
+                      >
+                        🧠 Recommended: {adaptiveMap[lesson.lessonId].recommendedDifficulty}
                       </span>
                     )}
                   </div>

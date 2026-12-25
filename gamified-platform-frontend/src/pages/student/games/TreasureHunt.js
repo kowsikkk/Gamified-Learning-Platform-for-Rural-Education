@@ -1,48 +1,89 @@
 import { useState } from 'react';
 import GameResult from './GameResult';
 
-const TreasureHunt = ({ questions, onFinish, prevProgress, submitting, submitError, xpGained, coinsGained }) => {
+const TreasureHunt = ({
+  questions, onFinish, prevProgress, submitting, submitError,
+  xpGained, coinsGained, verifiedScore, pendingSync
+}) => {
   const [current, setCurrent] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [xp, setXp] = useState(0);
   const [coins, setCoins] = useState(0);
-  const [flash, setFlash] = useState(null); // { idx, type }
+  const [answers, setAnswers] = useState([]);
+  const [flash, setFlash] = useState(null);
   const [done, setDone] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   const q = questions[current];
   const options = [q.option1, q.option2, q.option3, q.option4].filter(Boolean);
+  const hasAnswerKey = q.correctAnswer !== undefined && q.correctAnswer !== null;
 
   const handleAnswer = (opt, idx) => {
     if (flash) return;
-    const isCorrect = opt === q.correctAnswer;
-    const newCorrect = correct + (isCorrect ? 1 : 0);
-    const newXp      = xp + (isCorrect ? (q.xpReward || 20) : 0);
-    const newCoins   = coins + (isCorrect ? 5 : 0);
+    const isCorrect = hasAnswerKey ? opt === q.correctAnswer : true;
+    const recorded = [...answers.filter(a => a.questionId !== q.quizId), { questionId: q.quizId, selectedAnswer: opt }];
+
+    if (!hasAnswerKey) {
+      setAnswers(recorded);
+      setFlash({ idx, type: 'correct-flash' });
+      setFeedback('recorded');
+      setTimeout(() => {
+        setFlash(null);
+        setFeedback(null);
+        if (current + 1 >= questions.length) {
+          setDone(true);
+          onFinish(0, 0, 0, recorded);
+        } else {
+          setCurrent(c => c + 1);
+        }
+      }, 600);
+      return;
+    }
+
     setFlash({ idx, type: isCorrect ? 'correct-flash' : 'wrong-flash' });
     setFeedback(isCorrect ? 'correct' : 'wrong');
 
     setTimeout(() => {
       setFlash(null);
       setFeedback(null);
-      if (!isCorrect) return; // wrong answer — stay on same checkpoint, let student retry
+      if (!isCorrect) {
+        // Record wrong attempt on first try only so final answer reflects retry accurately
+        return;
+      }
+      const newCorrect = correct + 1;
+      const newXp = xp + (q.xpReward || 10);
+      const newCoins = coins + 2;
+      setAnswers(recorded);
       setCorrect(newCorrect);
       setXp(newXp);
       setCoins(newCoins);
       if (current + 1 >= questions.length) {
         setDone(true);
-        onFinish(newCorrect, newXp, newCoins);
+        onFinish(newCorrect, newXp, newCoins, recorded);
       } else {
         setCurrent(c => c + 1);
       }
-    }, 900);
+    }, 700);
   };
 
-  if (done) return (
-    <GameResult correct={correct} total={questions.length}
-      xpGained={xpGained} coinsGained={coinsGained}
-      prevProgress={prevProgress} submitting={submitting} submitError={submitError} />
-  );
+  if (done) {
+    const finalCorrect = verifiedScore !== null
+      ? Math.round((verifiedScore / 100) * questions.length)
+      : correct;
+    return (
+      <GameResult
+        correct={finalCorrect}
+        total={questions.length}
+        xpGained={xpGained}
+        coinsGained={coinsGained}
+        prevProgress={prevProgress}
+        submitting={submitting}
+        submitError={submitError}
+        questions={questions}
+        pendingSync={pendingSync}
+      />
+    );
+  }
 
   const checkpoints = questions.map((_, i) => ({
     unlocked: i < current,
@@ -52,7 +93,11 @@ const TreasureHunt = ({ questions, onFinish, prevProgress, submitting, submitErr
 
   return (
     <div className="game-shell">
-      {feedback && <div className={`feedback-toast ${feedback}`}>{feedback === 'correct' ? '🗝️ Checkpoint Unlocked!' : '❌ Wrong Path!'}</div>}
+      {feedback && (
+        <div className={`feedback-toast ${feedback === 'recorded' ? 'correct' : feedback}`}>
+          {feedback === 'correct' ? '🗝️ Checkpoint Unlocked!' : feedback === 'wrong' ? '❌ Wrong Path!' : '🗺️ Clue Recorded!'}
+        </div>
+      )}
 
       <div className="game-header">
         <div>
@@ -62,8 +107,9 @@ const TreasureHunt = ({ questions, onFinish, prevProgress, submitting, submitErr
           </div>
         </div>
         <div style={{ display: 'flex', gap: 14 }}>
-          <div className="game-stat" style={{ color: 'var(--accent)' }}>⚡ {xp} XP</div>
-          <div className="game-stat" style={{ color: 'var(--amber)' }}>🪙 {coins}</div>
+          <div className="game-stat" style={{ color: 'var(--accent)' }}>
+            {hasAnswerKey ? `⚡ ${xp} XP` : `📝 ${answers.length}/${questions.length}`}
+          </div>
         </div>
       </div>
 
@@ -71,7 +117,6 @@ const TreasureHunt = ({ questions, onFinish, prevProgress, submitting, submitErr
         <div className="game-progress-fill" style={{ width: `${(current / questions.length) * 100}%` }} />
       </div>
 
-      {/* Path */}
       <div className="treasure-path">
         {checkpoints.map((cp, i) => (
           <div key={i} className={`checkpoint ${cp.unlocked ? 'unlocked' : cp.current ? 'current' : 'locked'}`}>
@@ -94,7 +139,7 @@ const TreasureHunt = ({ questions, onFinish, prevProgress, submitting, submitErr
 
       <div className="treasure-options">
         {options.map((opt, i) => (
-          <button key={i}
+          <button type="button" key={i}
             className={`treasure-opt ${flash?.idx === i ? flash.type : ''}`}
             onClick={() => handleAnswer(opt, i)}>
             {opt}

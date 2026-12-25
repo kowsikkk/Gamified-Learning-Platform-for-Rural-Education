@@ -56,14 +56,13 @@ public class AdminController {
 
     @PutMapping("/students/{id}")
     public ResponseEntity<ApiResponse<Student>> updateStudent(@PathVariable Long id,
-                                                               @RequestBody Student req) {
+                                                              @Valid @RequestBody UpdateProfileRequest req) {
         Student s = studentRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Student not found: " + id));
-        if (req.getName() != null) s.setName(req.getName());
-        if (req.getStudentClass() != null) s.setStudentClass(req.getStudentClass());
-        if (req.getSchool() != null) s.setSchool(req.getSchool());
-        if (req.getVillage() != null) s.setVillage(req.getVillage());
-        if (req.getXp() != null) s.setXp(req.getXp());
+        if (req.getName() != null && !req.getName().isBlank()) s.setName(req.getName().trim());
+        if (req.getStudentClass() != null && !req.getStudentClass().isBlank()) s.setStudentClass(req.getStudentClass().trim());
+        if (req.getSchool() != null && !req.getSchool().isBlank()) s.setSchool(req.getSchool().trim());
+        if (req.getVillage() != null) s.setVillage(req.getVillage().trim());
         return ResponseEntity.ok(ApiResponse.ok("Student updated", studentRepo.save(s)));
     }
 
@@ -86,7 +85,7 @@ public class AdminController {
 
     @PutMapping("/teacher/{id}")
     public ResponseEntity<ApiResponse<Teacher>> updateTeacher(@PathVariable Long id,
-                                                               @Valid @RequestBody TeacherRequest req) {
+                                                              @Valid @RequestBody TeacherUpdateRequest req) {
         return ResponseEntity.ok(ApiResponse.ok("Teacher updated", teacherService.update(id, req)));
     }
 
@@ -151,11 +150,18 @@ public class AdminController {
 
     @PutMapping("/badges/{id}")
     public ResponseEntity<ApiResponse<Badge>> updateBadge(@PathVariable Long id,
-                                                           @RequestBody Badge req) {
+                                                          @RequestBody Badge req) {
         Badge badge = badgeRepo.findById(id)
                 .orElseThrow(() -> new RuntimeException("Badge not found: " + id));
-        badge.setBadgeName(req.getBadgeName());
-        badge.setDescription(req.getDescription());
+        if (req.getBadgeName() != null && !req.getBadgeName().isBlank()) {
+            badge.setBadgeName(req.getBadgeName().trim());
+        }
+        if (req.getDescription() != null) {
+            badge.setDescription(req.getDescription());
+        }
+        if (req.getImage() != null && !req.getImage().isBlank()) {
+            badge.setImage(req.getImage().trim());
+        }
         return ResponseEntity.ok(ApiResponse.ok("Badge updated", badgeRepo.save(badge)));
     }
 

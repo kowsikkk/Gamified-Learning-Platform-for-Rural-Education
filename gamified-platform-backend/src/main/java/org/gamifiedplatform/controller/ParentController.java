@@ -28,8 +28,10 @@ public class ParentController {
     private final AnalyticsService analyticsService;
 
     @GetMapping("/analytics")
-    public ResponseEntity<ApiResponse<ParentAnalyticsDto>> getAnalytics(Authentication auth) {
-        return ResponseEntity.ok(ApiResponse.ok("Parent analytics fetched", analyticsService.getParentAnalytics(auth.getName())));
+    public ResponseEntity<ApiResponse<ParentAnalyticsDto>> getAnalytics(
+            Authentication auth,
+            @RequestParam(required = false) Long studentId) {
+        return ResponseEntity.ok(ApiResponse.ok("Parent analytics fetched", analyticsService.getParentAnalytics(auth.getName(), studentId)));
     }
 
     @GetMapping("/profile")
@@ -39,36 +41,49 @@ public class ParentController {
 
     @PutMapping("/profile")
     public ResponseEntity<ApiResponse<Parent>> updateProfile(Authentication auth,
-                                                              @RequestBody UpdateProfileRequest req) {
+                                                             @RequestBody UpdateProfileRequest req) {
         return ResponseEntity.ok(ApiResponse.ok("Profile updated", parentService.updateProfile(auth.getName(), req)));
     }
 
     @PutMapping("/change-password")
     public ResponseEntity<ApiResponse<Void>> changePassword(Authentication auth,
-                                                             @Valid @RequestBody ChangePasswordRequest req) {
+                                                            @Valid @RequestBody ChangePasswordRequest req) {
         parentService.changePassword(auth.getName(), req);
         return ResponseEntity.ok(ApiResponse.ok("Password changed successfully", null));
     }
 
+    @GetMapping("/children")
+    public ResponseEntity<ApiResponse<List<Student>>> getChildren(Authentication auth) {
+        return ResponseEntity.ok(ApiResponse.ok("Children fetched", parentService.getChildrenByParentEmail(auth.getName())));
+    }
+
     @GetMapping("/child")
-    public ResponseEntity<ApiResponse<Student>> getChild(Authentication auth) {
-        return ResponseEntity.ok(ApiResponse.ok("Child fetched", parentService.getChildByParentEmail(auth.getName())));
+    public ResponseEntity<ApiResponse<Student>> getChild(
+            Authentication auth,
+            @RequestParam(required = false) Long studentId) {
+        return ResponseEntity.ok(ApiResponse.ok("Child fetched", parentService.getChildByParentEmail(auth.getName(), studentId)));
     }
 
     @GetMapping("/child/progress")
-    public ResponseEntity<ApiResponse<List<Progress>>> getProgress(Authentication auth) {
-        return ResponseEntity.ok(ApiResponse.ok("Progress fetched", parentService.getChildProgress(auth.getName())));
+    public ResponseEntity<ApiResponse<List<Progress>>> getProgress(
+            Authentication auth,
+            @RequestParam(required = false) Long studentId) {
+        return ResponseEntity.ok(ApiResponse.ok("Progress fetched", parentService.getChildProgress(auth.getName(), studentId)));
     }
 
     @GetMapping("/child/xp")
-    public ResponseEntity<ApiResponse<Map<String, Integer>>> getXp(Authentication auth) {
-        Student child = parentService.getChildByParentEmail(auth.getName());
+    public ResponseEntity<ApiResponse<Map<String, Integer>>> getXp(
+            Authentication auth,
+            @RequestParam(required = false) Long studentId) {
+        Student child = parentService.getChildByParentEmail(auth.getName(), studentId);
         return ResponseEntity.ok(ApiResponse.ok("XP fetched",
                 Map.of("xp", child.getXp(), "level", child.getLevel(), "coins", child.getCoins())));
     }
 
     @GetMapping("/child/badges")
-    public ResponseEntity<ApiResponse<List<StudentBadge>>> getBadges(Authentication auth) {
-        return ResponseEntity.ok(ApiResponse.ok("Badges fetched", parentService.getChildBadges(auth.getName())));
+    public ResponseEntity<ApiResponse<List<StudentBadge>>> getBadges(
+            Authentication auth,
+            @RequestParam(required = false) Long studentId) {
+        return ResponseEntity.ok(ApiResponse.ok("Badges fetched", parentService.getChildBadges(auth.getName(), studentId)));
     }
 }

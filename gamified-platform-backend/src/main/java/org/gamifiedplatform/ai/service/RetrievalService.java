@@ -67,11 +67,13 @@ public class RetrievalService {
         String embeddingProviderUsed = embeddingService.getActiveProviderInfo().providerName();
         boolean semanticUsed = embeddingService.getActiveProviderInfo().semantic();
 
-        EmbeddingResult queryEmbedding = embeddingService.embedQuery(question);
+        String sanitizedQuestion = sanitizeText(question);
+        EmbeddingResult queryEmbedding = embeddingService.embedQuery(sanitizedQuestion);
         embeddingProviderUsed = queryEmbedding.providerName();
         semanticUsed = queryEmbedding.semantic();
+        EmbeddingResult localQueryFallback = null;
 
-        boolean genericOverviewPrompt = lessonId != null && isGenericLessonPrompt(question);
+        boolean genericOverviewPrompt = lessonId != null && isGenericLessonPrompt(sanitizedQuestion);
 
         for (Lesson lesson : candidateLessons) {
             List<Quiz> quizzes = quizRepo.findByLesson_LessonId(lesson.getLessonId());
@@ -89,7 +91,18 @@ public class RetrievalService {
             for (EmbeddedPassage ep : embeddedPassages) {
                 embeddingProviderUsed = ep.providerName();
                 semanticUsed = ep.semantic();
-                double sim = embeddingService.cosineSimilarity(queryEmbedding.vector(), ep.vector());
+                double[] qVec = queryEmbedding.vector();
+                // Guarantee compatible vector space & dimension before computing cosine similarity
+                if (!ep.providerName().equals(queryEmbedding.providerName()) || ep.vector().length != qVec.length) {
+                    if (localQueryFallback == null) {
+                        localQueryFallback = embeddingService.embedQueryLocal(sanitizedQuestion);
+                    }
+                    qVec = localQueryFallback.vector();
+                    if (ep.vector().length != qVec.length) {
+                        continue;
+                    }
+                }
+                double sim = embeddingService.cosineSimilarity(qVec, ep.vector());
                 allScored.add(new ScoredPassage(lesson.getLessonId(), sanitizeText(lesson.getTitle()), ep.source(), ep.text(), sim));
             }
         }
@@ -156,11 +169,9 @@ public class RetrievalService {
         if (quizzes != null) {
             for (Quiz q : quizzes) {
                 String qText = sanitizeText(q.getQuestion());
-                String ans = sanitizeText(q.getCorrectAnswer());
                 if (!qText.isEmpty()) {
-                    String concept = ans.isEmpty()
-                            ? "Lesson Topic Question: " + qText
-                            : "Lesson Concept (" + title + "): " + qText + " Key fact: " + ans;
+                    // Do not expose raw quiz answer keys inside RAG retrieval passages
+                    String concept = "Lesson Topic Question (" + title + "): " + qText;
                     for (String chunk : splitIntoPassages(concept, Math.max(120, passageMaxChars))) {
                         passages.add(new PassageInput("Lesson Practice Concept", chunk));
                     }

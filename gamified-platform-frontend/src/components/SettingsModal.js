@@ -11,10 +11,12 @@ const SettingsModal = ({ isOpen, onClose }) => {
   const [music, setMusic] = useState(audioEngine.musicEnabled);
   const [currentTheme, setCurrentTheme] = useState(localStorage.getItem('eduquest_theme') || 'default');
   const [cachedLessons, setCachedLessons] = useState(0);
+  const [storageEst, setStorageEst] = useState(null);
   const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
     offlineStorage.getDownloadedLessons().then(l => setCachedLessons(l.length));
+    offlineStorage.getStorageEstimate().then(est => setStorageEst(est));
   }, [isOpen]);
 
   const handleToggleSfx = () => {
@@ -121,6 +123,12 @@ const SettingsModal = ({ isOpen, onClose }) => {
               <span>Cached Lessons for Offline:</span>
               <strong>{cachedLessons} lesson(s)</strong>
             </div>
+            {storageEst && (
+              <div className="setting-row">
+                <span>Browser Storage Used:</span>
+                <strong>{storageEst.usageMb} MB / {storageEst.quotaMb} MB</strong>
+              </div>
+            )}
             {cachedLessons > 0 && (
               <button
                 className="btn-danger-outline"

@@ -95,7 +95,7 @@ class DoubtAssistantModuleTest {
                         .correctAnswer("Chlorophyll").build()
         ));
 
-        Student raju = Student.builder().studentId(50L).name("Raju").email("raju@edu.in").studentClass("5").build();
+        Student raju = Student.builder().studentId(50L).name("Raju").email("raju@edu.in").studentClass("5").parentLinkVerified(true).build();
         Student meena = Student.builder().studentId(51L).name("Meena").email("meena@edu.in").studentClass("5").build();
         Parent rajuParent = Parent.builder().parentId(80L).name("Raju Parent").email("parent@edu.in").build();
         raju.setParent(rajuParent);
@@ -125,12 +125,29 @@ class DoubtAssistantModuleTest {
         StudentRepository studentRepo = createRepoProxy(StudentRepository.class, (method, args) -> switch (method) {
             case "findByEmail" -> Optional.ofNullable(studentsByEmail.get(args[0]));
             case "findByParent_ParentId" -> Optional.ofNullable(studentsByParentId.get(args[0]));
+            case "findFirstByParent_ParentIdOrderByStudentIdAsc" -> Optional.ofNullable(studentsByParentId.get(args[0]));
+            case "findAllByParent_ParentIdOrderByStudentIdAsc" -> {
+                Student child = studentsByParentId.get(args[0]);
+                yield child != null ? List.of(child) : List.of();
+            }
+            case "findById" -> studentsByEmail.values().stream()
+                    .filter(s -> s.getStudentId().equals(args[0])).findFirst();
             default -> null;
         });
         ParentRepository parentRepo = createRepoProxy(ParentRepository.class, (method, args) -> switch (method) {
             case "findByEmail" -> Optional.ofNullable(parentsByEmail.get(args[0]));
             default -> null;
         });
+        Teacher teacher = Teacher.builder().teacherId(9L).name("Teacher").email("teacher@edu.in").role(Role.TEACHER).build();
+        TeacherRepository teacherRepo = createRepoProxy(TeacherRepository.class, (method, args) -> switch (method) {
+            case "findByEmail" -> "teacher@edu.in".equals(args[0]) ? Optional.of(teacher) : Optional.empty();
+            default -> Optional.empty();
+        });
+        CourseRepository courseRepo = createRepoProxy(CourseRepository.class, (method, args) -> switch (method) {
+            case "findByTeacher_TeacherId" -> List.of(science);
+            default -> List.of();
+        });
+        ProgressRepository progressRepo = createRepoProxy(ProgressRepository.class, (method, args) -> List.of());
 
         GeminiEmbeddingProvider geminiEmbeddingProvider = new GeminiEmbeddingProvider(new RestTemplateBuilder());
         HashingTfIdfEmbeddingProvider localProvider = new HashingTfIdfEmbeddingProvider();
@@ -147,6 +164,7 @@ class DoubtAssistantModuleTest {
         mockServer = MockRestServiceServer.createServer(rt);
         ReflectionTestUtils.setField(geminiAIProvider, "apiKey", "dummy-key");
         ReflectionTestUtils.setField(geminiAIProvider, "model", "gemini-3.5-flash-lite");
+        ReflectionTestUtils.setField(geminiAIProvider, "maxRetries", 0);
 
         doubtAssistantService = new DoubtAssistantService(
                 geminiAIProvider,
@@ -155,7 +173,7 @@ class DoubtAssistantModuleTest {
                 historyRepo,
                 lessonRepo
         );
-        studentAccessService = new StudentAccessService(studentRepo, parentRepo);
+        studentAccessService = new StudentAccessService(studentRepo, parentRepo, teacherRepo, courseRepo, progressRepo);
     }
 
     @Test

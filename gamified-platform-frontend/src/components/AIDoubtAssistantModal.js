@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { askAIChat, getChatHistory } from '../services/aiService';
+import { offlineStorage } from '../utils/offlineStorage';
+import { answerDoubtOffline } from '../utils/offlineDoubtAssistant';
 import { audioEngine } from '../utils/audioEngine';
 import './AIDoubtAssistantModal.css';
 
@@ -20,6 +22,9 @@ const QUICK_PROMPTS = {
 
 const getProviderBadge = (msg) => {
   if (!msg.provider) return null;
+  if (msg.provider === 'OfflineLocalRetrieval') {
+    return { label: 'Offline Local Retrieval (No Internet)', cls: 'badge-fallback', icon: '📴' };
+  }
   if (msg.provider === 'ContextGuard' || msg.contextGrounded === false) {
     return { label: 'Lesson Context Guard', cls: 'badge-guard', icon: '🛡️' };
   }
@@ -106,6 +111,26 @@ const AIDoubtAssistantModal = ({ lesson, currentQuestions = [], isOpen, onClose,
         language
       };
 
+      if (!navigator.onLine) {
+        const bundle = await offlineStorage.getDownloadedLesson(lesson.lessonId);
+        const offlineRes = answerDoubtOffline(bundle, questionText, language);
+        audioEngine.playCoin();
+        setMessages(prev => [
+          ...prev,
+          {
+            sender: 'ai',
+            text: offlineRes.answer,
+            tips: offlineRes.relatedTips || [],
+            provider: offlineRes.provider,
+            fallbackUsed: false,
+            contextGrounded: offlineRes.contextGrounded,
+            embeddingProvider: offlineRes.embeddingProvider,
+            matchedPassages: offlineRes.matchedPassages || []
+          }
+        ]);
+        return;
+      }
+
       const res = await askAIChat(payload);
       const aiData = res.data?.data;
       if (!aiData || !aiData.answer) {
@@ -127,12 +152,36 @@ const AIDoubtAssistantModal = ({ lesson, currentQuestions = [], isOpen, onClose,
         }
       ]);
     } catch (err) {
-      const serverMsg = err.response?.data?.message || err.message;
-      setErrorMsg(
-        isTamil
-          ? `AI சேவையைத் தொடர்புகொள்ள முடியவில்லை: ${serverMsg || 'இணைய இணைப்பைச் சரிபார்க்கவும்.'}`
-          : `Could not reach the AI Doubt Assistant: ${serverMsg || 'Please check your connection and try again.'}`
-      );
+      // Transparent offline fallback ONLY if a downloaded bundle exists
+      const bundle = await offlineStorage.getDownloadedLesson(lesson.lessonId).catch(() => null);
+      if (bundle) {
+        const offlineRes = answerDoubtOffline(bundle, questionText, language);
+        setMessages(prev => [
+          ...prev,
+          {
+            sender: 'ai',
+            text: offlineRes.answer,
+            tips: offlineRes.relatedTips || [],
+            provider: offlineRes.provider,
+            fallbackUsed: false,
+            contextGrounded: offlineRes.contextGrounded,
+            embeddingProvider: offlineRes.embeddingProvider,
+            matchedPassages: offlineRes.matchedPassages || []
+          }
+        ]);
+        setErrorMsg(
+          isTamil
+            ? 'ஆன்லைன் AI கிடைக்கவில்லை. பதிவிறக்கப்பட்ட பாடக் குறிப்புகளிலிருந்து ஆஃப்லைன் பதில் காட்டப்படுகிறது.'
+            : 'Online AI is unreachable. Showing local offline retrieval from downloaded lesson notes.'
+        );
+      } else {
+        const serverMsg = err.response?.data?.message || err.message;
+        setErrorMsg(
+          isTamil
+            ? `AI சேவையைத் தொடர்புகொள்ள முடியவில்லை: ${serverMsg || 'இணைய இணைப்பைச் சரிபார்க்கவும்.'}`
+            : `Could not reach the AI Doubt Assistant: ${serverMsg || 'Please check your connection and try again.'}`
+        );
+      }
     } finally {
       setLoading(false);
     }

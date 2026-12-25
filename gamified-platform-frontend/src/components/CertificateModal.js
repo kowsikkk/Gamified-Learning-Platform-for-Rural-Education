@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
 import { downloadCertificatePdf } from '../services/studentService';
-import { t } from '../utils/i18n';
+import { useTranslation } from '../utils/i18n';
 import './CertificateModal.css';
 
 const CertificateModal = ({ certificate, isOpen, onClose }) => {
+  const { t } = useTranslation();
   const [downloading, setDownloading] = useState(false);
+  const [qrFailed, setQrFailed] = useState(false);
 
   if (!isOpen || !certificate) return null;
 
-  const verifyUrl = `${window.location.origin}/verify-certificate/${certificate.verificationCode || certificate.certificateNumber}`;
+  const verifyCode = certificate.verificationCode || certificate.certificateNumber;
+  const verifyUrl = `${window.location.origin}/verify-certificate/${verifyCode}`;
+  const baseUrl = process.env.REACT_APP_API_BASE_URL || '';
+  const qrSrc = `${baseUrl}/api/public/verify-certificate/${encodeURIComponent(verifyCode)}/qr`;
 
   const handleDownload = async () => {
     try {
@@ -16,7 +21,6 @@ const CertificateModal = ({ certificate, isOpen, onClose }) => {
       const courseId = certificate.course?.courseId || certificate.courseId || 1;
       const res = await downloadCertificatePdf(courseId);
 
-      // Create blob from response data
       const blob = new Blob([res.data], { type: 'application/pdf' });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -35,10 +39,10 @@ const CertificateModal = ({ certificate, isOpen, onClose }) => {
 
   return (
     <div className="cert-overlay" onClick={onClose}>
-      <div className="cert-modal" onClick={e => e.stopPropagation()}>
+      <div className="cert-modal" onClick={e => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t('certificateOfCompletion')}>
         <div className="cert-top-bar">
           <h3>📜 {t('certificateOfCompletion')}</h3>
-          <button className="cert-close-btn" onClick={onClose}>✕</button>
+          <button className="cert-close-btn" onClick={onClose} aria-label="Close">✕</button>
         </div>
 
         <div className="cert-frame">
@@ -63,8 +67,21 @@ const CertificateModal = ({ certificate, isOpen, onClose }) => {
               </div>
 
               <div className="cert-qr-col">
-                <div className="cert-qr-box">
-                  <span style={{ fontSize: '2.5rem' }}>📱</span>
+                <div className="cert-qr-box" style={{ background: '#ffffff', padding: 4 }}>
+                  {!qrFailed ? (
+                    <img
+                      src={qrSrc}
+                      alt={`QR code to verify certificate ${certificate.certificateNumber}`}
+                      width={88}
+                      height={88}
+                      onError={() => setQrFailed(true)}
+                      style={{ display: 'block', borderRadius: 4 }}
+                    />
+                  ) : (
+                    <div style={{ fontSize: '0.68rem', color: '#334155', textAlign: 'center', padding: 6 }}>
+                      QR unavailable offline.<br />Use code:<br /><strong>{verifyCode}</strong>
+                    </div>
+                  )}
                 </div>
                 <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: 4 }}>{t('scanToVerify')}</div>
               </div>
@@ -85,12 +102,13 @@ const CertificateModal = ({ certificate, isOpen, onClose }) => {
             onClick={handleDownload}
             disabled={downloading}
           >
-            📥 {downloading ? 'Downloading...' : t('downloadPdf')}
+            📥 {downloading ? t('loading') : t('downloadPdf')}
           </button>
           <button
+            type="button"
             className="cert-copy-link-btn"
             onClick={() => {
-              navigator.clipboard.writeText(verifyUrl);
+              navigator.clipboard?.writeText(verifyUrl);
               alert('Verification link copied to clipboard:\n' + verifyUrl);
             }}
           >

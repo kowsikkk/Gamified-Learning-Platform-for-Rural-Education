@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.dto.CertificateVerifyResponseDto;
 import org.gamifiedplatform.entity.*;
 import org.gamifiedplatform.repository.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,9 @@ public class CertificateService {
     private final CourseRepository courseRepo;
     private final ProgressRepository progressRepo;
     private final NotificationService notificationService;
+
+    @Value("${app.frontend-url:http://localhost:3000}")
+    private String frontendUrl;
 
     @Transactional
     public Certificate generateCertificateIfEligible(Student student, Long courseId) {
@@ -130,6 +134,15 @@ public class CertificateService {
                 .build();
     }
 
+    public byte[] generateQrCodePng(String verificationCode, int size) throws Exception {
+        String verifyUrl = frontendUrl + "/verify-certificate/" + verificationCode;
+        QRCodeWriter qrWriter = new QRCodeWriter();
+        BitMatrix bitMatrix = qrWriter.encode(verifyUrl, BarcodeFormat.QR_CODE, size, size);
+        ByteArrayOutputStream qrStream = new ByteArrayOutputStream();
+        MatrixToImageWriter.writeToStream(bitMatrix, "PNG", qrStream);
+        return qrStream.toByteArray();
+    }
+
     public byte[] generateCertificatePdf(Certificate cert) throws Exception {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         Document document = new Document(PageSize.A4.rotate(), 36, 36, 36, 36);
@@ -190,13 +203,9 @@ public class CertificateService {
         pScore.setSpacingBefore(6);
         document.add(pScore);
 
-        // QR Code generation
-        String verifyUrl = "http://localhost:3000/verify-certificate/" + cert.getVerificationCode();
-        QRCodeWriter qrWriter = new QRCodeWriter();
-        BitMatrix bitMatrix = qrWriter.encode(verifyUrl, BarcodeFormat.QR_CODE, 90, 90);
-        ByteArrayOutputStream qrStream = new ByteArrayOutputStream();
-        MatrixToImageWriter.writeToStream(bitMatrix, "PNG", qrStream);
-        Image qrImage = Image.getInstance(qrStream.toByteArray());
+        // QR Code generation using configurable frontend verification URL
+        byte[] qrBytes = generateQrCodePng(cert.getVerificationCode(), 90);
+        Image qrImage = Image.getInstance(qrBytes);
         qrImage.setAlignment(Element.ALIGN_CENTER);
 
         // Footer table with Signatures & QR Code

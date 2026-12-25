@@ -1,308 +1,217 @@
-# Gamified Learning Platform for Rural Education
-## Final Review Engineering Project Documentation
-### Academic Final Year Engineering Project
+# EduQuest – Gamified Learning Platform for Rural Education
+## Final Engineering Project Documentation (Phase I & Phase II)
 
 ---
 
-## 1. Executive Summary & Project Overview
+## 1. Executive Summary
 
-**Project Title:** Gamified Learning Platform for Rural Education  
-**Domain:** EdTech / Cloud-Native Distributed Applications / Progressive Web Applications (PWA) / Gamification Engines  
-**Target Beneficiaries:** Rural school students, teachers in government and village schools, parents, and educational administrators.  
+**EduQuest** is an offline-first, bilingual (**English + Tamil**), AI-assisted educational platform built for rural schools with limited or intermittent internet connectivity. Students download self-contained lesson bundles, complete interactive educational games offline, ask doubts through online RAG-grounded Vidyabot or offline local retrieval, and synchronize attempts with server-authoritative scoring and idempotent reward calculation once reconnected.
 
-### Core Problem Statement:
-Rural educational institutions frequently face severe connectivity constraints, limited high-speed internet bandwidth, and a lack of engaging digital instructional tools. Traditional digital learning platforms require continuous high-speed internet and fail to sustain student interest.
-
-### Proposed Solution:
-An offline-first, gamified, bilingual educational platform combining a high-performance **Spring Boot** micro-service backend, a **React.js Progressive Web App (PWA)**, an **IndexedDB local caching engine**, and interactive mini-game engines (Balloon Pop, Treasure Hunt, Word Builder, Memory Match, and Puzzle Challenge). Students can download instructional bundles over intermittent network connections, play and complete educational modules offline, and automatically synchronize their XP, coins, streak, missions, and achievements with server-authoritative conflict resolution upon reconnection.
+> **Credential Rotation Notice:** Prior repository commits contained hardcoded database, JWT, SMTP, and admin credentials. All secrets have been externalized to environment variables (see `.env.example` and `application-example.properties`). Rotate any previously exposed credentials immediately.
 
 ---
 
-## 2. Technology Stack & Architecture
+## 2. Verified Technology Stack
 
-### Multi-Tier Architecture:
-```
-+-------------------------------------------------------------------------+
-|                         PRESENTATION LAYER                              |
-|   React.js 18 + Progressive Web App (PWA) + Web Audio Synthesizer       |
-|   - Offline UI Storage: IndexedDB (offline_lessons, sync_queue)         |
-|   - Internationalization (i18n): English + Tamil (தமிழ்)               |
-|   - Theme Engine: Deep Navy, Emerald, Sunset, Midnight, Sunshine Mode   |
-+-------------------------------------------------------------------------+
-                                    |
-                    REST APIs (JSON) / JWT Bearer
-                                    |
-+-------------------------------------------------------------------------+
-|                          APPLICATION LAYER                              |
-|                    Spring Boot 3 + Spring Security                      |
-|   - Authentication & RBAC (STUDENT, TEACHER, PARENT, ADMIN)             |
-|   - Gamification Engine (XP, Coins, Levels, Badges, Daily Streaks)      |
-|   - Missions & Weekly Challenges Engine                                 |
-|   - Reward Shop & Avatar Customization Service                          |
-|   - OpenPDF + ZXing QR Code Certificate Generator Engine                |
-|   - Offline Batch Synchronization & Conflict Resolution Engine          |
-|   - Multi-Role Analytics Aggregator Service                             |
-+-------------------------------------------------------------------------+
-                                    |
-                              Spring Data JPA
-                                    |
-+-------------------------------------------------------------------------+
-|                            DATA LAYER                                   |
-|                        MySQL 8.0 Database                               |
-+-------------------------------------------------------------------------+
-```
+| Layer | Technology & Version |
+|---|---|
+| Frontend | React `^19.2.8`, React Router `^7.18.1`, Axios `^1.18.1`, `react-scripts` `5.0.1` |
+| Offline / PWA | IndexedDB (`EduQuestOfflineDB` v3), Service Worker (`eduquest-pwa-v2`), Web Storage API |
+| Accessibility / Media | Web Audio API synthesizer, Web Speech Synthesis API, Tamil Unicode (`Intl.Segmenter`) |
+| Backend | Java 17, Spring Boot `3.2.5`, Spring Security (stateless JWT, `jjwt 0.11.5`), Spring Data JPA |
+| PDF / QR / Docs | OpenPDF `1.3.39`, ZXing `3.5.3`, Springdoc OpenAPI `2.5.0` |
+| AI | Configurable Gemini API (`GEMINI_MODEL`, default `gemini-2.0-flash`), `RuleBasedEducationalAIProvider`, local TF-IDF / hashed n-gram vectorizer |
+| Database | MySQL 8.0 (production/local); H2 `2.2.224` (isolated test profile) |
+| Packaging (Local) | Docker multi-stage builds, `docker-compose.yml`, Nginx reverse proxy + Gzip |
 
 ---
 
-## 3. Database Schema & Entity-Relationship (ER) Model
+## 3. System Architecture
 
 ```mermaid
-erDiagram
-    STUDENTS ||--o{ STUDENT_PROGRESS : tracks
-    STUDENTS ||--o{ STUDENT_BADGES : earns
-    STUDENTS ||--o{ STUDENT_ACHIEVEMENTS : unlocks
-    STUDENTS ||--o{ STUDENT_DAILY_MISSIONS : completes
-    STUDENTS ||--o{ STUDENT_WEEKLY_CHALLENGES : accomplishes
-    STUDENTS ||--o{ STUDENT_INVENTORY : owns
-    STUDENTS ||--o{ CERTIFICATES : receives
-    STUDENTS ||--o{ GAME_HISTORY : logs
-    STUDENTS ||--o| DAILY_STREAKS : maintains
-    STUDENTS ||--o{ NOTIFICATIONS : receives
+flowchart TB
+    subgraph Client["React 19 PWA Client"]
+        UI["Role Portals (Student / Teacher / Parent / Admin)"]
+        Games["5 Game Templates\n(Balloon Pop, Treasure Hunt, Word Builder, Memory Match, Puzzle Challenge)"]
+        IDB["IndexedDB (EduQuestOfflineDB v3)\nUser-scoped queue, progress, drafts, bundles, stories"]
+        SW["Service Worker (eduquest-pwa-v2)\nApp shell + static only (NO API caching)"]
+        OffAI["Offline Vidyabot\n(Local TF-IDF + Cosine Similarity)"]
+    end
 
-    COURSES ||--o{ LESSONS : contains
-    COURSES ||--o{ CERTIFICATES : awards
-    LESSONS ||--o{ QUIZZES : includes
-    LESSONS ||--o{ STUDENT_PROGRESS : evaluated_in
-    LESSONS ||--o{ GAME_HISTORY : played_in
+    subgraph API["Spring Boot 3.2.5 Backend"]
+        Sec["Spring Security + JWT Filter\n401/403 JSON + Resource Ownership"]
+        Score["QuizAttemptScoringService\nServer-side marks, idempotency, reward ledger"]
+        Gamify["Gamification Services\nStreaks, Missions, Weekly Challenges, Achievements, Shop"]
+        AI["AI / RAG Subsystem\nAtomic Embeddings + ContextGuard + Gemini / Fallback"]
+        Adapt["AdaptiveLearningService\nExplainable EASY/MEDIUM/HARD recommendations"]
+        Cert["CertificateService\nOpenPDF + ZXing QR PNG"]
+        Analytics["AnalyticsService\nPure DB aggregations (zero mock data)"]
+    end
 
-    ACHIEVEMENTS ||--o{ STUDENT_ACHIEVEMENTS : mapped_to
-    DAILY_MISSIONS ||--o{ STUDENT_DAILY_MISSIONS : assigned_to
-    WEEKLY_CHALLENGES ||--o{ STUDENT_WEEKLY_CHALLENGES : assigned_to
-    SHOP_ITEMS ||--o{ STUDENT_INVENTORY : purchased_as
-    BADGES ||--o{ STUDENT_BADGES : awarded_as
-    PARENTS ||--o| STUDENTS : monitors
+    DB[("MySQL 8.0\n27 Tables + Additive Indexes")]
+
+    UI --> Games
+    UI --> IDB
+    UI --> OffAI
+    UI --> SW
+    UI -->|"REST / JWT (same-origin)"| Sec
+    Sec --> Score
+    Sec --> Gamify
+    Sec --> AI
+    Sec --> Adapt
+    Sec --> Cert
+    Sec --> Analytics
+    Score --> DB
+    Gamify --> DB
+    AI --> DB
+    Adapt --> DB
+    Cert --> DB
+    Analytics --> DB
 ```
 
 ---
 
-## 4. Complete Feature Breakdown (22 Final Review Deliverables)
+## 4. Database Schema & Additive Migration
 
-### Feature 1 & 16: Offline Learning Mode & Background Sync Engine
-- **Lesson Package Bundling:** `GET /student/downloadLesson/{lessonId}` exports a self-contained JSON package comprising course details, lesson metadata, quiz questions, and game assets.
-- **Client Storage:** Native IndexedDB (`eduquest_offline_db`) stores downloaded lessons in `offline_lessons` and cached profiles in `offline_profile`.
-- **Offline Execution:** Quizzes and mini-games run with zero internet connection.
-- **Sync Queue:** Completed sessions are serialized into `offline_sync_queue` with unique client UUIDs.
-- **Background Synchronization:** `syncEngine.js` listens to network state changes (`window.addEventListener('online')`) and automatically dispatches batch submissions to `POST /student/syncProgress`.
-- **Conflict Handling:** Server-authoritative resolution rules: if existing database score exceeds offline score, database score is preserved (`CONFLICT_SERVER_WON`); otherwise, new score is recorded and the XP/Coin difference is awarded.
+Migration script: [V2__eduquest_phase2_hardening.sql](gamified-platform-backend/src/main/resources/db/migration/V2__eduquest_phase2_hardening.sql) (safe, additive, preserves existing rows).
 
-### Feature 2: Milestone Achievement System
-- Configurable milestones (`Achievement` entity) separate from basic badges.
-- Criteria categories: `LESSONS_COMPLETED`, `GAMES_PLAYED`, `PERFECT_SCORES`, `TOTAL_XP`, `STREAK_DAYS`.
-- Automatically evaluated after every quiz submission.
-- Unlocks bonus XP, Coins, Badges, and triggers celebratory sound effects.
+New tables introduced in Phase II hardening:
+- `admin_user` — BCrypt-hashed administrator accounts bootstrapped once from env vars.
+- `parent_activation_token` — SHA-256-hashed one-time expiring tokens (`ACTIVATION`, `LINK_CHILD`).
+- `quiz_attempt` — unique `attempt_id` audit log for server-side score calculation & idempotency.
+- `reward_transaction` — unique `idempotency_key` ledger preventing duplicate XP/coin rewards.
 
-### Feature 3: Daily Streak Engine & Daily Claim
-- `DailyStreak` entity tracks `currentStreak`, `longestStreak`, `lastActivityDate`, and `lastBonusClaimedDate`.
-- Visiting the profile or submitting quizzes updates streak continuity (auto-resets after 48h inactivity).
-- `POST /student/streak/claim` yields progressive daily XP rewards: `Bonus = 10 * min(currentStreak, 7)`.
-- UI provides a 7-day flame widget on the Student Dashboard.
-
-### Feature 4 & 5: Daily Missions & Weekly Challenges
-- Auto-seeded missions (`DailyMission`) and challenges (`WeeklyChallenge`).
-- Tracks: complete lessons, answer questions correctly, score 80%+, win educational games.
-- Real-time progress bars with instant claim mechanics (`/student/missions/{id}/claim` & `/student/challenges/{id}/claim`).
-
-### Feature 6 & 7: Reward Shop & Avatar System
-- Catalog of purchasable virtual items (`ShopItem`) categorized by `AVATAR`, `THEME`, `FRAME`, `STICKER`.
-- Avatars supported: Scholar Boy, Scholar Girl, Cyber Bot, Green Farmer, Health Hero, Scientist, Math Wizard, Brave Lion, Wise Owl, Royal Peacock.
-- Equipped avatar and profile frames render across Navbar, Dashboard, and Leaderboards.
-- Themes apply live CSS token variables dynamically (`themeEngine.js`).
-
-### Feature 8: Automated PDF Certificate Generation & QR Verification
-- Course completion triggers automatic issuance of a verified `Certificate` with unique UUID.
-- High-resolution PDF generated dynamically on backend via **OpenPDF (LibrePDF)**.
-- Embedded **ZXing QR Code** linking directly to `http://localhost:3000/verify-certificate/{verificationCode}`.
-- Public verification endpoint `GET /api/public/verify-certificate/{code}` accessible by anyone without login.
-
-### Feature 9: Notification System
-- Dynamic multi-category notifications (`LEVEL_UP`, `BADGE_EARNED`, `ACHIEVEMENT`, `MISSION_COMPLETED`, `CERTIFICATE`, `STREAK`, `PARENT_ALERT`).
-- Navbar badge indicator with slide-over drawer (`NotificationDrawer.js`) and one-click read receipts.
-
-### Feature 10: Advanced Multi-Role Analytics
-- **Teacher Analytics:** Class average score, average time spent, weak chapter identification (&lt;60%), strong concept mastery (&gt;80%), and game type distribution.
-- **Parent Analytics:** Estimated child learning hours, weekly study distribution, subject-wise accuracy (Math, Science, English), and strength/improvement areas.
-- **Admin Analytics:** Platform total counts, average XP, geographic village distribution, and school participation rates.
-
-### Feature 11 & 12: Search, Filters & Offline-Aware Content Discovery
-- `SearchAndFilterBar.js` with instant client-side filtering.
-- Filter by Subject, Class Grade (1 to 12), Difficulty (Easy, Medium, Hard), Status (Completed, Pending), and "📥 Downloaded for Offline" filter.
-
-### Feature 13: Multi-Language Support (English & Tamil)
-- `i18n.js` comprehensive dictionary covering all UI labels, navigation buttons, gamification statuses, and educational game feedback.
-- One-click instant language switcher in the top navigation bar.
-
-### Feature 14 & 15: Responsive PWA Support
-- `manifest.json` with standalone display mode, orientation locking, and application icons.
-- `service-worker.js` caching static HTML/CSS/JS assets for offline launching.
-
-### Feature 17 & 18: Game History & Chronological Learning Timeline
-- `GameHistory` logs each individual session (game type, score, accuracy, duration, XP, coins).
-- Chronological timeline stream view on `/student/history`.
-
-### Feature 19: System Settings & Web Audio Synthesizer
-- `audioEngine.js` built using native Web Audio API oscillators and gain nodes (zero external `.mp3` dependencies).
-- Audio settings modal with sound effects toggle, ambient synth BGM toggle, high-contrast "Rural Sunshine" daylight mode, and offline cache manager.
-
-### Feature 20: Dockerized Deployment
-- Multi-stage Dockerfiles for backend (OpenJDK 17) and frontend (Node 20 + Nginx).
-- `docker-compose.yml` orchestrating MySQL 8.0, Spring Boot, and Nginx.
-- Windows batch (`deploy.bat`) and Unix shell (`deploy.sh`) one-click scripts.
-
-### Feature 21: Automated Test Suites
-- Comprehensive JUnit 5 + Mockito tests covering `StreakService`, `AchievementService`, `OfflineSyncService`, `MissionService`, and `CertificateService`.
-
-### Feature 22: Documentation
-- University-level documentation with UML and ER diagrams, complete REST API tables, and operational guides.
-
-### Feature 23: AI Doubt Assistant (Vidyabot)
-- Interactive, context-aware AI tutor modal providing short, simple, grade-appropriate (Classes 1–8) explanations with real-world analogies (farming, nature, sports, daily village life).
-- Bilingual support in English and Tamil (`ta-IN`).
-- Persistent session storage in `AIChatHistory` table with parent and teacher oversight.
-
-### Feature 24: AI Personalized Learning Recommendations
-- Algorithmic recommendation engine analyzing student quiz scores, game history, XP, weak concepts, and completed lessons.
-- Dynamic tags: `Next Lesson`, `Practice Again`, `Suggested Game`, `Explore Subject`, `Revision`.
-- Direct action shortcuts displayed prominently in the Student Dashboard `Recommended For You` carousel.
-
-### Feature 25: AI Quiz Question Generator (Teacher Tool)
-- AI-assisted question builder allowing teachers to generate custom practice sets by topic, difficulty (Easy/Medium/Hard), class (1–8), and format (MCQ, True/False, Fill in Blank, Short Answer).
-- Built-in preview, inline editing, and one-click database persistence without disrupting standard teacher authoring workflows.
-
-### Feature 26: AI Story Mode (Educational Narrative Engine)
-- Dynamically converts science, mathematics, and social science lessons into captivating illustrated stories.
-- Age-tiered storytelling: Cartoon style with animal companions for Classes 1–3; Adventure mystery quests for Classes 4–5; Real-world practical journeys for Classes 6–8.
-- Complete with characters, learning objectives, examples, moral takeaway, and 1-click speech narration.
-
-### Feature 27: AI Reading Assistant (Speech Synthesis & Highlighting)
-- Web Speech Synthesis reading bar supporting English and Tamil with customizable voice, reading speed (0.75x to 1.5x), and controls (Play, Pause, Resume, Stop).
-- Live active sentence highlighting tracking audio progress.
-- Automatic sentence position recovery from `localStorage` when resuming a lesson.
+Modified relationships & columns:
+- `student.parent_id` changed from `@OneToOne` to `@ManyToOne` to support multiple children per verified parent account.
+- Added `student.pending_parent_email`, `student.parent_link_verified`, `parent.account_activated`, `parent.email_verified`.
+- Seeded missing `ACH_XP_500` and `ACH_XP_1000` achievements idempotently in `data.sql`.
+- Normalized course `difficulty` values to uppercase (`EASY`, `MEDIUM`, `HARD`).
 
 ---
 
-## 5. Sequence Diagram: Offline Learning & Background Sync
+## 5. Sequence Diagram: Server-Authoritative Offline Sync
 
 ```mermaid
 sequenceDiagram
-    autonumber
     actor Student
-    participant Browser as React PWA / IndexedDB
-    participant Sync as SyncEngine
-    participant Backend as Spring Boot API
-    participant DB as MySQL Database
+    participant PWA as React PWA / IndexedDB
+    participant Sync as SyncEngine (Backoff)
+    participant API as OfflineSyncService
+    participant Scorer as QuizAttemptScoringService
+    participant DB as MySQL
 
-    Note over Student, Browser: Step 1: Download while online
-    Student->>Browser: Click "Download for Offline"
-    Browser->>Backend: GET /student/downloadLesson/{lessonId}
-    Backend->>DB: Fetch Lesson, Quizzes, Course details
-    DB-->>Backend: Return data
-    Backend-->>Browser: Return OfflineLessonBundleDto
-    Browser->>Browser: Store bundle in IndexedDB (offline_lessons)
-
-    Note over Student, Browser: Step 2: Student goes offline
-    Student->>Browser: Plays Quiz / Educational Game
-    Browser->>Browser: Reads questions from IndexedDB
-    Student->>Browser: Completes Game Challenge
-    Browser->>Browser: Enqueues result in IndexedDB (offline_sync_queue)
-
-    Note over Student, DB: Step 3: Network reconnected
-    Browser->>Sync: Trigger "online" window event
-    Sync->>Browser: Read pending items from offline_sync_queue
-    Sync->>Backend: POST /student/syncProgress (Batch Payload)
-    Backend->>DB: Check existing progress (Conflict Check)
-    alt Server has higher score
-        Backend->>Backend: Retain server score (CONFLICT_SERVER_WON)
-    else Offline score is higher
-        Backend->>DB: Update score, credit XP difference
-        Backend->>DB: Evaluate Daily Missions & Achievements
+    Student->>PWA: Download Lesson Bundle (Online)
+    PWA->>API: GET /student/downloadLesson/{lessonId}
+    API-->>PWA: OfflineLessonBundleDto (v2.0.0 + contentVersion)
+    Student->>PWA: Plays game offline
+    PWA->>PWA: Saves answers + unique clientSyncId in offline_sync_queue
+    Note over Student,PWA: Rewards shown as Pending until verified
+    PWA->>Sync: Online event / manual Sync Now
+    Sync->>API: POST /student/syncProgress (batch items)
+    loop Per item
+        API->>Scorer: processAttempt(student, clientSyncId, answers, ...)
+        Scorer->>DB: Check quiz_attempt.attempt_id uniqueness
+        alt Duplicate
+            Scorer-->>API: DUPLICATE_IGNORED (no rewards/events)
+        else Server best > offline score
+            Scorer-->>API: CONFLICT_SERVER_WON (no rewards/events)
+        else Valid new/improved attempt
+            Scorer->>DB: Score from stored Quiz table + RewardTransaction delta
+            Scorer-->>API: SYNCED
+        end
     end
-    Backend-->>Sync: Return SyncResponseDto (Updated Profile & XP)
-    Sync->>Browser: Clear synced items from offline_sync_queue
-    Sync->>Browser: Update cached profile & play Coin sound effect
+    API-->>Sync: SyncResponseDto (itemStatuses map)
+    Sync->>PWA: Remove ONLY acknowledged IDs; retain retryable items with exponential backoff
 ```
 
 ---
 
-## 6. REST API Endpoint Specification
+## 6. Algorithms, Weights & Thresholds
 
-| Method | Endpoint | Access | Purpose |
+### 6.1 AI Personalized Recommendation Engine (`RecommendationEngine`)
+Weights (`application.properties`, sum = `1.00`):
+- Weak Topic Factor: `0.35`
+- Quiz Performance Factor: `0.25`
+- Completion Factor: `0.15`
+- Game Performance Factor: `0.10`
+- Recency Factor: `0.10`
+- Progression Factor: `0.05`
+- Mastery Threshold: `85%`
+
+### 6.2 Adaptive Learning Engine (`AdaptiveLearningService`)
+Thresholds (`application.properties`):
+- Mastery Threshold: `>= 85%` (with score spread `< 25`) → `ADVANCE_CHALLENGE` (step up difficulty)
+- Struggling Threshold: `< 60%` → `PRACTICE_EASIER` (step down difficulty)
+- Variance Threshold: `>= 25` points across recent attempts (or `60–84%`) → `MAINTAIN_AND_REVISE`
+- Never fabricates fake questions; returns real eligible lessons matching target difficulty and grade.
+
+### 6.3 RAG Retrieval (`RetrievalService` + `EmbeddingService`)
+- `ai.rag.similarity-threshold`: `0.18`
+- `ai.rag.top-k`: `3`
+- `ai.rag.passage-max-chars`: `350`
+- Atomic provider selection per lesson: if `GeminiEmbeddingProvider` fails on any passage, all passages and query consistently fall back to `HashingTfIdfEmbeddingProvider` (512-dim Unicode/Tamil n-gram vectorizer) so incompatible vector dimensions are never compared.
+- Quiz answer keys are excluded from RAG retrieval passages.
+- Rate limit: `20` questions/minute per student; max question length: `500` chars.
+
+### 6.4 Reward & Anti-Farming Policy (`QuizAttemptScoringService`)
+- Each correctly answered stored question awards `clamp(quiz.xpReward, 1, 50)` XP and `2` coins.
+- Retaking a lesson records `QuizAttempt` and `GameHistory`, awarding only `max(0, newCalculated - prevAwarded)` XP and coins.
+- Daily mission `COMPLETE_LESSON` counts only on first completion per lesson; `MATH_LESSON` triggers only for Mathematics lessons.
+- Weekly challenge `HIGH_SCORE` triggers once per lesson reaching `>= 80%`.
+
+---
+
+## 7. Corrected REST API Specification
+
+| Method | Endpoint | Access | Notes |
 |---|---|---|---|
-| `POST` | `/login` | Public | Authenticates user & returns JWT |
-| `POST` | `/register` | Public | Registers new user account |
-| `GET`  | `/api/public/verify-certificate/{code}` | Public | Public certificate verification |
-| `GET`  | `/student/downloadLesson/{lessonId}` | STUDENT | Downloads offline lesson package bundle |
-| `POST` | `/student/syncProgress` | STUDENT | Batch synchronization of offline progress |
-| `POST` | `/student/syncRewards` | STUDENT | Batch synchronization of offline reward claims |
-| `GET`  | `/student/streak` | STUDENT | Retrieves active daily streak metrics |
-| `POST` | `/student/streak/claim` | STUDENT | Claims daily login streak XP bonus |
-| `GET`  | `/student/missions/daily` | STUDENT | Retrieves daily missions |
-| `POST` | `/student/missions/{id}/claim` | STUDENT | Claims completed daily mission reward |
-| `GET`  | `/student/challenges/weekly` | STUDENT | Retrieves weekly challenges |
-| `POST` | `/student/challenges/{id}/claim` | STUDENT | Claims completed weekly challenge reward |
-| `GET`  | `/student/achievements` | STUDENT | Retrieves all milestone achievements |
-| `GET`  | `/student/shop/items` | STUDENT | Retrieves shop catalog with ownership state |
-| `POST` | `/student/shop/buy/{itemId}` | STUDENT | Purchases avatar, theme, or frame with coins |
-| `POST` | `/student/shop/equip` | STUDENT | Equips owned avatar, theme, or frame |
-| `GET`  | `/student/certificate/{courseId}` | STUDENT | Retrieves course certificate metadata |
-| `GET`  | `/student/certificate/download/{courseId}` | STUDENT | Downloads OpenPDF certificate with QR code |
-| `GET`  | `/student/game-history` | STUDENT | Retrieves recent educational game sessions |
-| `GET`  | `/student/game-stats` | STUDENT | Retrieves aggregated student game statistics |
-| `GET`  | `/student/learning-history` | STUDENT | Retrieves chronological learning timeline stream |
-| `GET`  | `/notifications` | Authenticated | Retrieves user notifications |
-| `GET`  | `/notifications/unread-count` | Authenticated | Retrieves count of unread notifications |
-| `PUT`  | `/notifications/{id}/read` | Authenticated | Marks notification as read |
-| `PUT`  | `/notifications/read-all` | Authenticated | Marks all notifications as read |
-| `GET`  | `/teacher/analytics` | TEACHER | Retrieves class average, weak/strong chapters, game stats |
-| `GET`  | `/parent/analytics` | PARENT | Retrieves child study hours, subject breakdown, guidance |
-| `GET`  | `/admin/analytics` | ADMIN | Retrieves platform growth, village/school distribution |
-| `POST` | `/api/ai/chat` | STUDENT | AI Doubt Assistant Vidyabot (contextual doubt solver) |
-| `GET`  | `/api/ai/chat/history/{lessonId}` | STUDENT | Retrieves lesson AI chat history |
-| `GET`  | `/api/ai/chat/history/student/{studentId}` | PARENT / TEACHER | Retrieves student AI doubts history for parental oversight |
-| `GET`  | `/api/recommendation/student` | STUDENT | Computes dynamic personalized learning recommendations |
-| `GET`  | `/api/recommendation/student/{studentId}` | PARENT / TEACHER | Retrieves child learning recommendations |
-| `POST` | `/api/ai/question-generator` | TEACHER / ADMIN | Generates customizable practice quiz questions via AI |
-| `POST` | `/api/ai/story` | STUDENT / TEACHER | Converts lessons into child-friendly educational stories |
+| `POST` | `/login` | Public | Returns `{ token, role, name, email }` |
+| `POST` | `/student/register` | Public | Creates student + sends parent activation/child-link token email |
+| `POST` | `/api/public/parent/activate` | Public | One-time token sets parent password |
+| `POST` | `/api/public/parent/confirm-link` | Public | One-time token approves linking additional child |
+| `GET` | `/leaderboard` | Public | Privacy-safe `LeaderboardEntryDto` only |
+| `GET` | `/api/public/verify-certificate/{code}` | Public | Certificate authenticity lookup |
+| `GET` | `/api/public/verify-certificate/{code}/qr` | Public | ZXing PNG QR code |
+| `GET` | `/student/quiz/{lessonId}` | STUDENT, TEACHER, ADMIN | Returns `QuizQuestionDto` (omits `correctAnswer`) |
+| `POST` | `/student/quiz/submit` | STUDENT, ADMIN | Server-side scoring + `attemptId` idempotency |
+| `GET` | `/student/analytics` | STUDENT, ADMIN | Real DB student analytics |
+| `GET` | `/student/adaptive/overview` & `/{lessonId}` | STUDENT, ADMIN | Adaptive learning recommendations |
+| `GET` | `/student/downloadLesson/{lessonId}` | STUDENT, ADMIN | Bundle v2.0.0 with `contentVersion` |
+| `POST` | `/student/syncProgress` | STUDENT, ADMIN | Batch verified sync with per-item statuses |
+| `POST` | `/student/syncRewards` | STUDENT, ADMIN | Deprecated (returns 400 error; rewards are server-calculated) |
+| `GET` | `/teacher/courses`, `/teacher/students`, `/teacher/analytics` | TEACHER, ADMIN | Strictly scoped to teacher's assigned courses/students |
+| `GET` | `/teacher/student/{id}/adaptive` | TEACHER, ADMIN | Enforces `StudentAccessService` |
+| `GET` | `/parent/children` | PARENT, ADMIN | Lists all verified linked children |
+| `GET` | `/parent/child`, `/progress`, `/xp`, `/badges`, `/analytics` | PARENT, ADMIN | Optional `?studentId=` for multi-child parents |
+| `POST` | `/api/ai/chat`, `/api/ai/story` | STUDENT, TEACHER, ADMIN | Parents blocked from direct student chat/story endpoints |
+| `POST` | `/api/ai/question-generator` | TEACHER, ADMIN | Enforces lesson ownership when `lessonId` supplied |
+| `POST` | `/api/ai/question-generator/approve` | TEACHER, ADMIN | Explicit teacher approval & persistence; enforces ownership |
+| `GET` | `/api/ai/chat/history/student/{studentId}` | Authenticated | Enforces `StudentAccessService` ownership check |
+| `GET` | `/api/recommendation/student/{studentId}` | Authenticated | Enforces `StudentAccessService` ownership check |
 
 ---
 
-## 7. How to Run & Deploy
+## 8. Phase I vs Phase II Comparison
 
-### Option A: One-Click Docker Deployment (Recommended)
-1. Ensure Docker Desktop is installed and running.
-2. Execute the deployment script:
-   - **Windows:** Double-click `deploy.bat`
-   - **Linux / macOS:** Run `chmod +x deploy.sh && ./deploy.sh`
-3. Access the platform:
-   - **Frontend Application:** `http://localhost:3000` or `http://localhost`
-   - **Backend REST Services:** `http://localhost:8080`
-
-### Option B: Local Developer Mode
-1. **Start MySQL Database:**
-   - Create database named `gamifiedplatform` on port 3306 with user `root` and password `root`.
-2. **Start Spring Boot Backend:**
-   ```bash
-   cd gamified-platform-backend
-   .\mvnw.cmd spring-boot:run
-   ```
-3. **Start React Frontend:**
-   ```bash
-   cd gamified-platform-frontend
-   npm install
-   npm start
-   ```
+| Area | Phase I Baseline | Phase II Hardened |
+|---|---|---|
+| Secrets & Admin | Hardcoded in `application.properties` & `AuthService` | Env vars + BCrypt `admin_user` bootstrap |
+| Parent Linking | `@OneToOne`, plaintext temp password email | `@ManyToOne` multi-child + one-time hashed expiring tokens |
+| Leaderboard | Raw `Student` entity (leaked email/parent) | Safe `LeaderboardEntryDto` |
+| Quiz Scoring | Trusted client XP/coins/score | Server-authoritative `QuizAttemptScoringService` + ledger |
+| Offline Sync | Deleted whole queue on HTTP 200 | Per-item ACK, exponential backoff, conflict-safe |
+| Service Worker | Only bypassed `/student/` and `/api/` | Bypasses all API/auth prefixes (`eduquest-pwa-v2`) |
+| AI Doubt Assistant | Online-only RAG; mixed vector risk | Atomic embeddings + rate limits + offline TF-IDF Vidyabot |
+| Adaptive Learning | Not present | Deterministic `AdaptiveLearningService` |
+| Analytics | Hardcoded demo fallback arrays | Pure database aggregations + honest empty states |
+| Theme Engine | `--bg-primary` mismatch broke light mode | Synced `--bg-base` + `data-theme="sunshine"` light mode |
+| Certificate Modal | Emoji placeholder (`📱`) | Real ZXing PNG QR code |
+| Game Templates | 5 active + 1 unused `MathAdventure` | 5 active (Math Adventure kept unwired) + Tamil Unicode graphemes |
 
 ---
 
-## 8. Academic Review Conclusion
+## 9. Accurate Test Suite Status
 
-All 22 features required for the Final Review of the **"Gamified Learning Platform for Rural Education"** have been implemented, tested, containerized, and documented according to IEEE / ACM standards, MVC architecture, SOLID design principles, and REST API conventions.
+- **Backend tests:** `RecommendationModuleTest`, `GeminiAIProviderTest`, `DoubtAssistantModuleTest`, `QuizGenerationModuleTest`, `AdaptiveLearningServiceTest`, `QuizAttemptScoringServiceTest`, `OfflineSyncServiceTest`, `AchievementServiceTest`, `StreakServiceTest`, `MissionAndWeeklyChallengeTest`, `AnalyticsServiceTest`, `LeaderboardPrivacyTest`, `CertificateServiceTest`, `AiModulesSecurityIntegrationTest`, `GamifiedPlatformBackendApplicationTests` (isolated H2 profile).
+- **Frontend tests:** `offlineRecommendationEngine.test.js`, `eduquestUtils.test.js`, `App.test.js`.
+- **Actual measured outcomes** are reported in the final verification summary upon execution.

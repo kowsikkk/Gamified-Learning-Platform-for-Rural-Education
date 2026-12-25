@@ -1,12 +1,17 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { login as loginApi } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
+import { useTranslation } from '../utils/i18n';
 import './Auth.css';
 
 const Login = () => {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const expired = new URLSearchParams(location.search).get('expired') === '1';
+
   const [form, setForm] = useState({ email: '', password: '', role: 'STUDENT' });
-  const [error, setError] = useState('');
+  const [error, setError] = useState(expired ? 'Session expired. Please log in again.' : '');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -16,13 +21,19 @@ const Login = () => {
     setError('');
     setLoading(true);
     try {
-      const res = await loginApi(form.email, form.password, form.role);
-      const { token, role } = res.data.data;
-      login(token, role, form.email.split('@')[0]);
-      const routes = { STUDENT: '/student/dashboard', TEACHER: '/teacher/dashboard', PARENT: '/parent/dashboard', ADMIN: '/admin/dashboard' };
+      const normalizedEmail = form.email.trim().toLowerCase();
+      const res = await loginApi(normalizedEmail, form.password, form.role);
+      const { token, role, name, email } = res.data.data;
+      login(token, role, name || normalizedEmail.split('@')[0], { email: email || normalizedEmail });
+      const routes = {
+        STUDENT: '/student/dashboard',
+        TEACHER: '/teacher/dashboard',
+        PARENT: '/parent/dashboard',
+        ADMIN: '/admin/dashboard'
+      };
       navigate(routes[role] || '/login');
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Check credentials.');
+      setError(err.response?.data?.message || 'Login failed. Check credentials and network connection.');
     } finally {
       setLoading(false);
     }
@@ -34,13 +45,13 @@ const Login = () => {
         <div className="auth-header">
           <div className="auth-logo">🎮</div>
           <h1>EduQuest</h1>
-          <p>Gamified Learning Platform</p>
+          <p>{t('appTitle')}</p>
         </div>
         <form onSubmit={handleSubmit}>
-          {error && <div className="alert alert-error">{error}</div>}
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
           <div className="form-group">
-            <label>Role</label>
-            <select value={form.role} onChange={e => setForm({...form, role: e.target.value})}>
+            <label htmlFor="login-role">Role</label>
+            <select id="login-role" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>
               <option value="STUDENT">Student</option>
               <option value="TEACHER">Teacher</option>
               <option value="PARENT">Parent</option>
@@ -48,17 +59,17 @@ const Login = () => {
             </select>
           </div>
           <div className="form-group">
-            <label>Email</label>
-            <input type="email" placeholder="Enter email" value={form.email}
-              onChange={e => setForm({...form, email: e.target.value})} required />
+            <label htmlFor="login-email">Email</label>
+            <input id="login-email" type="email" placeholder="Enter email" value={form.email}
+              onChange={e => setForm({ ...form, email: e.target.value })} required autoComplete="email" />
           </div>
           <div className="form-group">
-            <label>Password</label>
-            <input type="password" placeholder="Enter password" value={form.password}
-              onChange={e => setForm({...form, password: e.target.value})} required />
+            <label htmlFor="login-password">Password</label>
+            <input id="login-password" type="password" placeholder="Enter password" value={form.password}
+              onChange={e => setForm({ ...form, password: e.target.value })} required autoComplete="current-password" />
           </div>
-          <button type="submit" className="btn btn-primary" style={{width:'100%'}} disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
+          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
+            {loading ? t('loading') : 'Login'}
           </button>
         </form>
         <p className="auth-footer">

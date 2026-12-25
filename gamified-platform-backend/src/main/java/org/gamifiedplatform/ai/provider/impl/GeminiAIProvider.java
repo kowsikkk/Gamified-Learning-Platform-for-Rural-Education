@@ -31,6 +31,9 @@ public class GeminiAIProvider implements AIProvider {
     @Value("${gemini.model:" + DEFAULT_MODEL + "}")
     private String model;
 
+    @Value("${gemini.max-retries:1}")
+    private int maxRetries = 1;
+
     private final RuleBasedEducationalAIProvider fallbackProvider;
     private final ResponseParser responseParser;
     private final RestTemplate restTemplate;
@@ -42,7 +45,10 @@ public class GeminiAIProvider implements AIProvider {
                             RestTemplateBuilder restTemplateBuilder) {
         this.fallbackProvider = fallbackProvider;
         this.responseParser = responseParser;
-        this.restTemplate = restTemplateBuilder.build();
+        this.restTemplate = restTemplateBuilder
+                .setConnectTimeout(java.time.Duration.ofMillis(5000))
+                .setReadTimeout(java.time.Duration.ofMillis(12000))
+                .build();
     }
 
     @Override
@@ -70,6 +76,7 @@ public class GeminiAIProvider implements AIProvider {
                     .language(request.getLanguage())
                     .provider(getProviderName())
                     .fallbackUsed(false)
+                    .timestamp(java.time.LocalDateTime.now())
                     .build();
         }
 
@@ -107,7 +114,7 @@ public class GeminiAIProvider implements AIProvider {
         String jsonPrompt = prompt + "\nRespond with STRICT JSON array of objects: [{\"question\":\"...\", \"option1\":\"...\", \"option2\":\"...\", \"option3\":\"...\", \"option4\":\"...\", \"correctAnswer\":\"...\", \"explanation\":\"...\", \"difficulty\":\"" + request.getDifficulty() + "\", \"xpReward\":20}]";
         String text = callGeminiApi(jsonPrompt);
         if (text != null) {
-            List<GeneratedQuestionDto> parsed = responseParser.parseQuestions(text);
+            List<GeneratedQuestionDto> parsed = responseParser.parseAndValidateQuestions(text, request, Set.of());
             if (parsed != null && !parsed.isEmpty()) {
                 for (GeneratedQuestionDto q : parsed) {
                     q.setProvider(getProviderName());
@@ -150,34 +157,41 @@ public class GeminiAIProvider implements AIProvider {
         headers.set("x-goog-api-key", apiKey.trim());
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(reqBody, headers);
 
-        try {
-            ResponseEntity<Map> response = restTemplate.postForEntity(url, entity, Map.class);
-            if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-                log.error("Gemini API returned non-success status {} or empty body for model '{}'. Using fallback provider {}.",
-                        response.getStatusCode().value(), targetModel, fallbackProvider.getProviderName());
-                return null;
-            }
+        int attempts = Math.max(1, maxRetries + 1);
+        for (int attempt = 1; attempt <= attempts; attempt++) {
+            try {
+                ResponseEntity<Map> response = restTemplate.postForEntity(url, entity, Map.class);
+                if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+                    log.error("Gemini API returned non-success status {} or empty body for model '{}' (attempt {}/{}). Using fallback provider {}.",
+                            response.getStatusCode().value(), targetModel, attempt, attempts, fallbackProvider.getProviderName());
+                    if (response.getStatusCode().is5xxServerError() && attempt < attempts) continue;
+                    return null;
+                }
 
-            String generatedText = extractTextFromGeminiResponse(response.getBody());
-            if (generatedText == null || generatedText.trim().isEmpty()) {
-                log.warn("Gemini API returned HTTP {} for model '{}' without candidate text. Using fallback provider {}.",
-                        response.getStatusCode().value(), targetModel, fallbackProvider.getProviderName());
+                String generatedText = extractTextFromGeminiResponse(response.getBody());
+                if (generatedText == null || generatedText.trim().isEmpty()) {
+                    log.warn("Gemini API returned HTTP {} for model '{}' without candidate text. Using fallback provider {}.",
+                            response.getStatusCode().value(), targetModel, fallbackProvider.getProviderName());
+                    return null;
+                }
+                return generatedText.trim();
+            } catch (HttpStatusCodeException e) {
+                int status = e.getStatusCode().value();
+                boolean retryable = (status == 429 || status >= 500) && attempt < attempts;
+                log.error("Gemini API request failed for model '{}' with HTTP status {} (attempt {}/{}): {}.",
+                        targetModel, status, attempt, attempts, extractSafeErrorMessage(e));
+                if (!retryable) return null;
+            } catch (RestClientException e) {
+                log.error("Gemini API request failed for model '{}' due to client/network error ({}, attempt {}/{}).",
+                        targetModel, e.getClass().getSimpleName(), attempt, attempts);
+                if (attempt >= attempts) return null;
+            } catch (Exception e) {
+                log.error("Unexpected error calling Gemini API for model '{}' ({}). Using fallback provider {}.",
+                        targetModel, e.getClass().getSimpleName(), fallbackProvider.getProviderName());
                 return null;
             }
-            return generatedText.trim();
-        } catch (HttpStatusCodeException e) {
-            log.error("Gemini API request failed for model '{}' with HTTP status {}: {}. Using fallback provider {}.",
-                    targetModel, e.getStatusCode().value(), extractSafeErrorMessage(e), fallbackProvider.getProviderName());
-            return null;
-        } catch (RestClientException e) {
-            log.error("Gemini API request failed for model '{}' due to client/network error ({}). Using fallback provider {}.",
-                    targetModel, e.getClass().getSimpleName(), fallbackProvider.getProviderName());
-            return null;
-        } catch (Exception e) {
-            log.error("Unexpected error calling Gemini API for model '{}' ({}). Using fallback provider {}.",
-                    targetModel, e.getClass().getSimpleName(), fallbackProvider.getProviderName());
-            return null;
         }
+        return null;
     }
 
     private String resolveModelName() {

@@ -1,19 +1,47 @@
 import axios from 'axios';
 
-const api = axios.create({ baseURL: 'http://localhost:8080' });
+// Use explicit env var when configured; otherwise use same-origin relative URLs
+// (works seamlessly with CRA dev proxy AND Nginx reverse proxy in Docker).
+const BASE_URL = process.env.REACT_APP_API_BASE_URL || '';
 
-api.interceptors.request.use(config => {
+const api = axios.create({
+  baseURL: BASE_URL,
+  timeout: 15000
+});
+
+const AUTH_KEYS = [
+  'token',
+  'role',
+  'name',
+  'userEmail',
+  'userAvatar',
+  'userProfileFrame',
+  'userTheme',
+  'userXp',
+  'userCoins',
+  'userLevel'
+];
+
+export const clearAuthSession = () => {
+  AUTH_KEYS.forEach((k) => localStorage.removeItem(k));
+};
+
+api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
 api.interceptors.response.use(
-  res => res,
-  err => {
+  (res) => res,
+  (err) => {
     if (err.response?.status === 401) {
-      localStorage.clear();
-      window.location.href = '/login';
+      // Preserve language/theme/sound preferences and IndexedDB offline sync queue on token expiration.
+      clearAuthSession();
+      window.dispatchEvent(new Event('auth-expired'));
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login?expired=1';
+      }
     }
     return Promise.reject(err);
   }

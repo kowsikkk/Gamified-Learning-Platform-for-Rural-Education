@@ -55,6 +55,14 @@ INSERT INTO achievement (code, title, description, icon, category, xp_reward, co
 SELECT 'ACH_ENGLISH_EXPERT', 'English Expert', 'Master 5 English and Vocabulary lessons', '📖', 'MASTERY', 180, 60, 'Quiz Master', 5, 'SUBJECT_ENGLISH'
 WHERE NOT EXISTS (SELECT 1 FROM achievement WHERE code = 'ACH_ENGLISH_EXPERT');
 
+INSERT INTO achievement (code, title, description, icon, category, xp_reward, coins_reward, badge_reward, target_value, metric_type)
+SELECT 'ACH_XP_500', 'XP Achiever', 'Reach 500 total XP points', '⚡', 'MASTERY', 100, 30, 'Quiz Master', 500, 'TOTAL_XP'
+WHERE NOT EXISTS (SELECT 1 FROM achievement WHERE code = 'ACH_XP_500');
+
+INSERT INTO achievement (code, title, description, icon, category, xp_reward, coins_reward, badge_reward, target_value, metric_type)
+SELECT 'ACH_XP_1000', 'XP Legend', 'Reach 1,000 total XP points', '👑', 'MASTERY', 300, 100, NULL, 1000, 'TOTAL_XP'
+WHERE NOT EXISTS (SELECT 1 FROM achievement WHERE code = 'ACH_XP_1000');
+
 -- Seed Daily Missions
 INSERT INTO daily_mission (mission_code, title, description, icon, mission_type, target_count, xp_reward, coins_reward)
 SELECT 'DM_LESSON_1', 'Complete 1 Lesson', 'Finish any 1 interactive lesson today', '📖', 'COMPLETE_LESSON', 1, 30, 10

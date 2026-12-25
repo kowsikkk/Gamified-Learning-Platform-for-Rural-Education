@@ -166,7 +166,9 @@ public class ResponseParser {
         if (rawJson == null || rawJson.trim().isEmpty()) return null;
         try {
             String cleanJson = stripMarkdownFences(rawJson);
-            return objectMapper.readValue(cleanJson, StoryResponseDto.class);
+            String payload = extractJsonPayload(cleanJson);
+            if (payload == null || !payload.startsWith("{")) return null;
+            return objectMapper.readValue(payload, StoryResponseDto.class);
         } catch (Exception e) {
             return null;
         }

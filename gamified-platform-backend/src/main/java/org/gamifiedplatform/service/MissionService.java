@@ -3,11 +3,11 @@ package org.gamifiedplatform.service;
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.dto.ClaimRewardResponseDto;
 import org.gamifiedplatform.entity.DailyMission;
+import org.gamifiedplatform.entity.Lesson;
 import org.gamifiedplatform.entity.Student;
 import org.gamifiedplatform.entity.StudentDailyMission;
 import org.gamifiedplatform.repository.DailyMissionRepository;
 import org.gamifiedplatform.repository.StudentDailyMissionRepository;
-import org.gamifiedplatform.repository.StudentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -22,14 +23,13 @@ public class MissionService {
 
     private final DailyMissionRepository missionRepo;
     private final StudentDailyMissionRepository studentMissionRepo;
-    private final StudentRepository studentRepo;
     private final NotificationService notificationService;
+    private final RewardLedgerService rewardLedgerService;
 
     @Transactional
     public List<StudentDailyMission> getOrGenerateDailyMissions(Student student) {
         LocalDate today = LocalDate.now();
         List<StudentDailyMission> studentMissions = studentMissionRepo.findByStudent_StudentIdAndMissionDate(student.getStudentId(), today);
-
         if (!studentMissions.isEmpty()) {
             return studentMissions;
         }
@@ -41,7 +41,6 @@ public class MissionService {
         }
 
         List<StudentDailyMission> created = new ArrayList<>();
-        // Assign first 3-4 missions
         for (DailyMission m : allCatalog) {
             StudentDailyMission sm = StudentDailyMission.builder()
                     .student(student)
@@ -93,7 +92,7 @@ public class MissionService {
         missionRepo.save(DailyMission.builder()
                 .missionCode("DM_MATH_LESSON")
                 .title("Math Master")
-                .description("Complete 1 Math or Science challenge")
+                .description("Complete 1 Mathematics lesson challenge today")
                 .icon("🧮")
                 .missionType("MATH_LESSON")
                 .targetCount(1)
@@ -104,15 +103,25 @@ public class MissionService {
 
     @Transactional
     public void trackEvent(Student student, String eventType, int amount) {
-        LocalDate today = LocalDate.now();
+        trackEvent(student, eventType, amount, null);
+    }
+
+    @Transactional
+    public void trackEvent(Student student, String eventType, int amount, Lesson lesson) {
+        if (amount <= 0) return;
         List<StudentDailyMission> missions = getOrGenerateDailyMissions(student);
+        boolean isMathLesson = isMathSubject(lesson);
 
         for (StudentDailyMission sm : missions) {
-            if (sm.getCompleted()) continue;
+            if (Boolean.TRUE.equals(sm.getCompleted())) continue;
             DailyMission m = sm.getMission();
+            if (m == null || m.getMissionType() == null) continue;
 
-            if (m.getMissionType().equalsIgnoreCase(eventType) ||
-                (eventType.equals("COMPLETE_LESSON") && m.getMissionType().equals("MATH_LESSON"))) {
+            String type = m.getMissionType().toUpperCase(Locale.ROOT);
+            boolean matches = type.equalsIgnoreCase(eventType)
+                    || ("COMPLETE_LESSON".equalsIgnoreCase(eventType) && "MATH_LESSON".equals(type) && isMathLesson);
+
+            if (matches) {
                 sm.setCurrentCount(sm.getCurrentCount() + amount);
                 if (sm.getCurrentCount() >= m.getTargetCount()) {
                     sm.setCurrentCount(m.getTargetCount());
@@ -131,23 +140,33 @@ public class MissionService {
         }
     }
 
+    private boolean isMathSubject(Lesson lesson) {
+        if (lesson == null) return false;
+        String courseTitle = (lesson.getCourse() != null && lesson.getCourse().getTitle() != null)
+                ? lesson.getCourse().getTitle().toLowerCase(Locale.ROOT) : "";
+        String lessonTitle = lesson.getTitle() != null ? lesson.getTitle().toLowerCase(Locale.ROOT) : "";
+        String combined = courseTitle + " " + lessonTitle;
+        return combined.contains("math") || combined.contains("algebra")
+                || combined.contains("geometry") || combined.contains("fraction")
+                || combined.contains("number") || combined.contains("arithmetic")
+                || combined.contains("கணித");
+    }
+
     @Transactional
     public ClaimRewardResponseDto claimMission(Student student, Long studentMissionId) {
         StudentDailyMission sm = studentMissionRepo.findById(studentMissionId)
                 .orElseThrow(() -> new RuntimeException("Mission not found"));
 
         if (!sm.getStudent().getStudentId().equals(student.getStudentId())) {
-            throw new RuntimeException("Unauthorized mission claim");
+            throw new org.springframework.security.access.AccessDeniedException("Unauthorized mission claim");
         }
-
-        if (!sm.getCompleted()) {
+        if (!Boolean.TRUE.equals(sm.getCompleted())) {
             return ClaimRewardResponseDto.builder()
                     .success(false)
                     .message("Mission is not completed yet")
                     .build();
         }
-
-        if (sm.getClaimed()) {
+        if (Boolean.TRUE.equals(sm.getClaimed())) {
             return ClaimRewardResponseDto.builder()
                     .success(false)
                     .message("Mission reward already claimed")
@@ -156,11 +175,17 @@ public class MissionService {
 
         int xp = sm.getMission().getXpReward();
         int coins = sm.getMission().getCoinsReward();
-
-        student.setXp(student.getXp() + xp);
-        student.setCoins(student.getCoins() + coins);
-        student.setLevel(Math.max(1, student.getXp() / 100 + 1));
-        studentRepo.save(student);
+        String key = "DAILY_MISSION:" + sm.getId();
+        boolean applied = rewardLedgerService.applyReward(
+                student, key, "DAILY_MISSION", String.valueOf(sm.getId()), xp, coins,
+                "Daily mission: " + sm.getMission().getTitle()
+        );
+        if (!applied) {
+            return ClaimRewardResponseDto.builder()
+                    .success(false)
+                    .message("Mission reward already claimed")
+                    .build();
+        }
 
         sm.setClaimed(true);
         sm.setClaimedAt(LocalDateTime.now());

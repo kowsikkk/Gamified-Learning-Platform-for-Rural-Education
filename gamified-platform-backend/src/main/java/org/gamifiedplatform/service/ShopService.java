@@ -41,7 +41,7 @@ public class ShopService {
         List<StudentInventory> inventory = inventoryRepo.findByStudent_StudentId(student.getStudentId());
 
         Map<Long, StudentInventory> ownedMap = inventory.stream()
-                .collect(Collectors.toMap(i -> i.getItem().getItemId(), i -> i));
+                .collect(Collectors.toMap(i -> i.getItem().getItemId(), i -> i, (existing, duplicate) -> existing));
 
         List<Map<String, Object>> result = new ArrayList<>();
         for (ShopItem item : allItems) {
@@ -84,11 +84,13 @@ public class ShopService {
             throw new RuntimeException("Item is already unlocked");
         }
 
-        if (student.getCoins() < item.getPriceCoins()) {
+        int availableCoins = student.getCoins() != null ? student.getCoins() : 0;
+        int price = item.getPriceCoins() != null ? item.getPriceCoins() : 0;
+        if (availableCoins < price) {
             throw new RuntimeException("Insufficient coins. Earn more coins by completing quizzes and games!");
         }
 
-        student.setCoins(student.getCoins() - item.getPriceCoins());
+        student.setCoins(availableCoins - price);
         Student savedStudent = studentRepo.save(student);
 
         inventoryRepo.save(StudentInventory.builder()

@@ -2,10 +2,8 @@ package org.gamifiedplatform.service;
 
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.dto.ClaimRewardResponseDto;
-import org.gamifiedplatform.entity.DailyStreak;
-import org.gamifiedplatform.entity.Student;
-import org.gamifiedplatform.repository.DailyStreakRepository;
-import org.gamifiedplatform.repository.StudentRepository;
+import org.gamifiedplatform.entity.*;
+import org.gamifiedplatform.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,7 +16,10 @@ public class StreakService {
 
     private final DailyStreakRepository streakRepo;
     private final StudentRepository studentRepo;
+    private final BadgeRepository badgeRepo;
+    private final StudentBadgeRepository studentBadgeRepo;
     private final NotificationService notificationService;
+    private final RewardLedgerService rewardLedgerService;
 
     @Transactional
     public DailyStreak checkAndUpdateStreak(Student student) {
@@ -38,7 +39,6 @@ public class StreakService {
         } else {
             long daysDiff = ChronoUnit.DAYS.between(streak.getLastActivityDate(), today);
             if (daysDiff == 1) {
-                // Consecutive day!
                 streak.setCurrentStreak(streak.getCurrentStreak() + 1);
                 if (streak.getCurrentStreak() > streak.getLongestStreak()) {
                     streak.setLongestStreak(streak.getCurrentStreak());
@@ -53,11 +53,13 @@ public class StreakService {
                         "/student/rewards"
                 );
             } else if (daysDiff > 1) {
-                // Streak broken, reset
                 streak.setCurrentStreak(1);
                 streak.setLastActivityDate(today);
             }
-            // If daysDiff == 0, already active today, no change
+        }
+
+        if (streak.getCurrentStreak() >= 7) {
+            awardStreakBadge(student);
         }
 
         student.setLastActiveDate(today);
@@ -67,14 +69,14 @@ public class StreakService {
 
     public DailyStreak getStreak(Long studentId) {
         return streakRepo.findByStudent_StudentId(studentId)
-                .orElse(DailyStreak.builder().currentStreak(1).longestStreak(1).build());
+                .orElse(DailyStreak.builder().currentStreak(0).longestStreak(0).build());
     }
 
     @Transactional
     public ClaimRewardResponseDto claimStreakBonus(Student student) {
         LocalDate today = LocalDate.now();
         DailyStreak streak = streakRepo.findByStudent_StudentId(student.getStudentId())
-                .orElseThrow(() -> new RuntimeException("Streak not found"));
+                .orElseGet(() -> checkAndUpdateStreak(student));
 
         if (streak.getLastBonusClaimedDate() != null && streak.getLastBonusClaimedDate().equals(today)) {
             return ClaimRewardResponseDto.builder()
@@ -86,28 +88,43 @@ public class StreakService {
                     .build();
         }
 
+        int current = streak.getCurrentStreak() != null ? streak.getCurrentStreak() : 1;
         int xpBonus = 10;
         int coinsBonus = 5;
         String badgeAwarded = null;
 
-        int current = streak.getCurrentStreak();
         if (current >= 30) {
             xpBonus = 100;
             coinsBonus = 50;
-            badgeAwarded = "Streak Hero";
+            if (awardStreakBadge(student)) badgeAwarded = "Streak Hero";
         } else if (current >= 7) {
             xpBonus = 50;
             coinsBonus = 25;
-            badgeAwarded = "Streak Hero";
+            if (awardStreakBadge(student)) badgeAwarded = "Streak Hero";
         } else if (current >= 3) {
             xpBonus = 20;
             coinsBonus = 10;
         }
 
-        student.setXp(student.getXp() + xpBonus);
-        student.setCoins(student.getCoins() + coinsBonus);
-        student.setLevel(Math.max(1, student.getXp() / 100 + 1));
-        studentRepo.save(student);
+        String idempotencyKey = "STREAK:" + student.getStudentId() + ":" + today;
+        boolean applied = rewardLedgerService.applyReward(
+                student,
+                idempotencyKey,
+                "STREAK",
+                today.toString(),
+                xpBonus,
+                coinsBonus,
+                "Daily streak bonus (" + current + " days)"
+        );
+        if (!applied) {
+            return ClaimRewardResponseDto.builder()
+                    .success(false)
+                    .message("Daily streak bonus already claimed for today")
+                    .totalXp(student.getXp())
+                    .totalCoins(student.getCoins())
+                    .newLevel(student.getLevel())
+                    .build();
+        }
 
         streak.setLastBonusClaimedDate(today);
         streakRepo.save(streak);
@@ -131,5 +148,27 @@ public class StreakService {
                 .newLevel(student.getLevel())
                 .badgeAwarded(badgeAwarded)
                 .build();
+    }
+
+    private boolean awardStreakBadge(Student student) {
+        if (studentBadgeRepo.existsByStudent_StudentIdAndBadge_BadgeName(student.getStudentId(), "Streak Hero")) {
+            return false;
+        }
+        return badgeRepo.findByBadgeName("Streak Hero").map(badge -> {
+            studentBadgeRepo.save(StudentBadge.builder()
+                    .student(student)
+                    .badge(badge)
+                    .earnedDate(LocalDate.now())
+                    .build());
+            notificationService.send(
+                    student.getEmail(),
+                    "STUDENT",
+                    "🏅 Badge Earned: Streak Hero!",
+                    "You maintained a 7-day learning streak!",
+                    "BADGE_EARNED",
+                    "/student/rewards"
+            );
+            return true;
+        }).orElse(false);
     }
 }

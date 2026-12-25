@@ -1,6 +1,9 @@
 import api from './api';
 
-export const getChild = () => api.get('/parent/child');
-export const getChildProgress = () => api.get('/parent/child/progress');
-export const getChildXp = () => api.get('/parent/child/xp');
-export const getChildBadges = () => api.get('/parent/child/badges');
+const qs = (studentId) => (studentId ? `?studentId=${encodeURIComponent(studentId)}` : '');
+
+export const getChildren      = () => api.get('/parent/children');
+export const getChild         = (studentId) => api.get(`/parent/child${qs(studentId)}`);
+export const getChildProgress = (studentId) => api.get(`/parent/child/progress${qs(studentId)}`);
+export const getChildXp       = (studentId) => api.get(`/parent/child/xp${qs(studentId)}`);
+export const getChildBadges   = (studentId) => api.get(`/parent/child/badges${qs(studentId)}`);

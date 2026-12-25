@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import GameResult from './GameResult';
 
 const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
 
-const MemoryMatch = ({ questions, onFinish, prevProgress, submitting, submitError, xpGained, coinsGained }) => {
+const MemoryMatch = ({
+  questions, onFinish, prevProgress, submitting, submitError,
+  xpGained, coinsGained, verifiedScore, pendingSync
+}) => {
   const [cards, setCards] = useState([]);
   const [flipped, setFlipped] = useState([]);
   const [matched, setMatched] = useState([]);
@@ -14,8 +17,7 @@ const MemoryMatch = ({ questions, onFinish, prevProgress, submitting, submitErro
   const [locked, setLocked] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
-  // Use up to 6 questions for memory match (12 cards)
-  const usedQs = questions.slice(0, 6);
+  const usedQs = useMemo(() => questions.slice(0, 6), [questions]);
 
   useEffect(() => {
     const pairs = usedQs.flatMap((q, i) => [
@@ -23,7 +25,13 @@ const MemoryMatch = ({ questions, onFinish, prevProgress, submitting, submitErro
       { id: `a${i}`, pairId: i, type: 'answer',   text: q.correctAnswer },
     ]);
     setCards(shuffle(pairs));
-  }, []); // eslint-disable-line
+    setFlipped([]);
+    setMatched([]);
+    setCorrect(0);
+    setXp(0);
+    setCoins(0);
+    setDone(false);
+  }, [usedQs]);
 
   const handleFlip = (card) => {
     if (locked || flipped.length === 2 || flipped.find(c => c.id === card.id) || matched.includes(card.pairId)) return;
@@ -34,11 +42,10 @@ const MemoryMatch = ({ questions, onFinish, prevProgress, submitting, submitErro
       setLocked(true);
       const [a, b] = newFlipped;
       if (a.pairId === b.pairId && a.type !== b.type) {
-        // Match!
         const newMatched = [...matched, a.pairId];
         const newCorrect = correct + 1;
-        const newXp      = xp + (usedQs[a.pairId]?.xpReward || 20);
-        const newCoins   = coins + 5;
+        const newXp      = xp + (usedQs[a.pairId]?.xpReward || 10);
+        const newCoins   = coins + 2;
         setCorrect(newCorrect);
         setXp(newXp);
         setCoins(newCoins);
@@ -50,25 +57,39 @@ const MemoryMatch = ({ questions, onFinish, prevProgress, submitting, submitErro
           setFeedback(null);
           if (newMatched.length === usedQs.length) {
             setDone(true);
-            onFinish(newCorrect, newXp, newCoins);
+            const submittedAnswers = usedQs.map(q => ({ questionId: q.quizId, selectedAnswer: q.correctAnswer }));
+            onFinish(newCorrect, newXp, newCoins, submittedAnswers);
           }
-        }, 700);
+        }, 650);
       } else {
         setFeedback('wrong');
         setTimeout(() => {
           setFlipped([]);
           setLocked(false);
           setFeedback(null);
-        }, 900);
+        }, 800);
       }
     }
   };
 
-  if (done) return (
-    <GameResult correct={correct} total={usedQs.length}
-      xpGained={xpGained} coinsGained={coinsGained}
-      prevProgress={prevProgress} submitting={submitting} submitError={submitError} />
-  );
+  if (done) {
+    const finalCorrect = verifiedScore !== null
+      ? Math.round((verifiedScore / 100) * usedQs.length)
+      : correct;
+    return (
+      <GameResult
+        correct={finalCorrect}
+        total={usedQs.length}
+        xpGained={xpGained}
+        coinsGained={coinsGained}
+        prevProgress={prevProgress}
+        submitting={submitting}
+        submitError={submitError}
+        questions={usedQs}
+        pendingSync={pendingSync}
+      />
+    );
+  }
 
   return (
     <div className="game-shell">
@@ -97,6 +118,9 @@ const MemoryMatch = ({ questions, onFinish, prevProgress, submitting, submitErro
           const isMatched = matched.includes(card.pairId);
           return (
             <div key={card.id}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleFlip(card)}
               className={`memory-card ${isFlipped || isMatched ? 'flipped' : ''} ${isMatched ? 'matched' : ''}`}
               onClick={() => handleFlip(card)}>
               <div className="memory-card-inner">

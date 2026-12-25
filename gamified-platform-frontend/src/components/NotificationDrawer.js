@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { getNotifications, markNotificationRead, markAllNotificationsRead } from '../services/notificationService';
-import { t } from '../utils/i18n';
+import { useTranslation } from '../utils/i18n';
 import './NotificationDrawer.css';
 
 const TYPE_ICONS = {
@@ -16,6 +16,7 @@ const TYPE_ICONS = {
 };
 
 const NotificationDrawer = ({ isOpen, onClose }) => {
+  const { t } = useTranslation();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
 

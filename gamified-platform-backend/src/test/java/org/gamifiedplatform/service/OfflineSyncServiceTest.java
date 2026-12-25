@@ -1,8 +1,6 @@
 package org.gamifiedplatform.service;
 
-import org.gamifiedplatform.dto.SyncProgressItemDto;
-import org.gamifiedplatform.dto.SyncProgressRequest;
-import org.gamifiedplatform.dto.SyncResponseDto;
+import org.gamifiedplatform.dto.*;
 import org.gamifiedplatform.entity.*;
 import org.gamifiedplatform.repository.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,153 +10,97 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.util.Collections;
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class OfflineSyncServiceTest {
 
-    @Mock
-    private LessonRepository lessonRepo;
-
-    @Mock
-    private QuizRepository quizRepo;
-
-    @Mock
-    private ProgressRepository progressRepo;
-
-    @Mock
-    private StudentRepository studentRepo;
-
-    @Mock
-    private BadgeRepository badgeRepo;
-
-    @Mock
-    private StudentBadgeRepository studentBadgeRepo;
-
-    @Mock
-    private MissionService missionService;
-
-    @Mock
-    private WeeklyChallengeService weeklyChallengeService;
-
-    @Mock
-    private AchievementService achievementService;
-
-    @Mock
-    private GameHistoryService gameHistoryService;
-
-    @Mock
-    private NotificationService notificationService;
+    @Mock private LessonRepository lessonRepo;
+    @Mock private QuizRepository quizRepo;
+    @Mock private NotificationService notificationService;
+    @Mock private QuizAttemptScoringService scoringService;
 
     @InjectMocks
     private OfflineSyncService offlineSyncService;
 
     private Student testStudent;
-    private Lesson testLesson;
 
     @BeforeEach
     void setUp() {
-        testStudent = new Student();
-        testStudent.setStudentId(1L);
-        testStudent.setName("Deepak");
-        testStudent.setXp(100);
-        testStudent.setCoins(50);
-        testStudent.setLevel(2);
-
-        Course course = new Course();
-        course.setCourseId(1L);
-        course.setTitle("Mathematics");
-
-        testLesson = new Lesson();
-        testLesson.setLessonId(10L);
-        testLesson.setTitle("Basic Fractions");
-        testLesson.setCourse(course);
-        testLesson.setGameType(GameType.BALLOON_POP);
+        Parent parent = Parent.builder().parentId(10L).email("parent@edu.in").build();
+        testStudent = Student.builder()
+                .studentId(1L).name("Deepak").xp(100).coins(50).level(2)
+                .parent(parent).parentLinkVerified(true).build();
     }
 
     @Test
-    void testSyncProgress_ServerConflictPreservedWhenServerScoreHigher() {
-        Progress existingProgress = Progress.builder()
-                .progressId(100L)
-                .student(testStudent)
-                .lesson(testLesson)
-                .status("COMPLETED")
-                .score(90)
-                .bestScore(90)
-                .xpAwarded(45)
-                .coinsAwarded(20)
+    void conflictServerWon_DoesNotNotifyParentOrAwardRewards() {
+        SyncProgressItemDto item = SyncProgressItemDto.builder()
+                .clientSyncId("offline-1")
+                .lessonId(10L)
+                .answers(List.of(new SubmittedAnswerDto(1L, "Wrong")))
                 .build();
 
-        SyncProgressItemDto item = new SyncProgressItemDto();
-        item.setClientSyncId("offline-uuid-1");
-        item.setLessonId(10L);
-        item.setScore(70);
-        item.setXpEarned(35);
-        item.setCoinsEarned(15);
-        item.setTotalQuestions(10);
-        item.setCorrectAnswers(7);
+        when(scoringService.processAttempt(any(), eq("offline-1"), eq(10L), any(), any(), any(), eq("OFFLINE_SYNC"), eq(false)))
+                .thenReturn(QuizSubmitResponseDto.builder()
+                        .attemptId("offline-1")
+                        .status("CONFLICT_SERVER_WON")
+                        .xpAwarded(0)
+                        .coinsAwarded(0)
+                        .build());
 
-        SyncProgressRequest req = new SyncProgressRequest();
-        req.setItems(List.of(item));
+        SyncResponseDto res = offlineSyncService.syncProgress(testStudent, new SyncProgressRequest(List.of(item)));
 
-        when(lessonRepo.findById(10L)).thenReturn(Optional.of(testLesson));
-        when(progressRepo.findByStudent_StudentIdAndLesson_LessonId(1L, 10L))
-                .thenReturn(List.of(existingProgress));
-        when(studentRepo.save(any(Student.class))).thenAnswer(i -> i.getArgument(0));
-
-        SyncResponseDto response = offlineSyncService.syncProgress(testStudent, req);
-
-        assertEquals(1, response.getProcessedCount());
-        assertEquals(1, response.getConflictCount());
-        assertEquals("CONFLICT_SERVER_WON", response.getItemStatuses().get("offline-uuid-1"));
-        assertEquals(90, existingProgress.getBestScore());
+        assertEquals(1, res.getProcessedCount());
+        assertEquals(0, res.getSuccessCount());
+        assertEquals(1, res.getConflictCount());
+        assertEquals("CONFLICT_SERVER_WON", res.getItemStatuses().get("offline-1"));
+        verifyNoInteractions(notificationService);
     }
 
     @Test
-    void testSyncProgress_UpdatesWhenOfflineScoreIsHigher() {
-        Progress existingProgress = Progress.builder()
-                .progressId(101L)
-                .student(testStudent)
-                .lesson(testLesson)
-                .status("COMPLETED")
-                .score(60)
-                .bestScore(60)
-                .xpAwarded(30)
-                .coinsAwarded(10)
+    void duplicateAttempt_IgnoredWithoutSideEffects() {
+        SyncProgressItemDto item = SyncProgressItemDto.builder()
+                .clientSyncId("dup-1")
+                .lessonId(10L)
+                .answers(List.of(new SubmittedAnswerDto(1L, "A")))
                 .build();
 
-        SyncProgressItemDto item = new SyncProgressItemDto();
-        item.setClientSyncId("offline-uuid-2");
-        item.setLessonId(10L);
-        item.setScore(100);
-        item.setXpEarned(50);
-        item.setCoinsEarned(25);
-        item.setTotalQuestions(10);
-        item.setCorrectAnswers(10);
+        when(scoringService.processAttempt(any(), eq("dup-1"), eq(10L), any(), any(), any(), eq("OFFLINE_SYNC"), eq(false)))
+                .thenReturn(QuizSubmitResponseDto.builder()
+                        .attemptId("dup-1")
+                        .status("DUPLICATE_IGNORED")
+                        .duplicate(true)
+                        .build());
 
-        SyncProgressRequest req = new SyncProgressRequest();
-        req.setItems(List.of(item));
+        SyncResponseDto res = offlineSyncService.syncProgress(testStudent, new SyncProgressRequest(List.of(item)));
 
-        when(lessonRepo.findById(10L)).thenReturn(Optional.of(testLesson));
-        when(progressRepo.findByStudent_StudentIdAndLesson_LessonId(1L, 10L))
-                .thenReturn(List.of(existingProgress));
-        when(progressRepo.save(any(Progress.class))).thenAnswer(i -> i.getArgument(0));
-        when(studentRepo.save(any(Student.class))).thenAnswer(i -> i.getArgument(0));
+        assertEquals("DUPLICATE_IGNORED", res.getItemStatuses().get("dup-1"));
+        assertEquals(0, res.getSuccessCount());
+        verifyNoInteractions(notificationService);
+    }
 
-        SyncResponseDto response = offlineSyncService.syncProgress(testStudent, req);
+    @Test
+    void missingAnswers_RejectedExplicitly() {
+        SyncProgressItemDto item = SyncProgressItemDto.builder()
+                .clientSyncId("no-ans-1")
+                .lessonId(10L)
+                .answers(List.of())
+                .build();
 
-        assertEquals(1, response.getProcessedCount());
-        assertEquals(0, response.getConflictCount());
-        assertEquals(1, response.getSuccessCount());
-        assertEquals(100, existingProgress.getBestScore());
-        assertEquals(120, testStudent.getXp()); // +20 diff added
-        assertEquals(65, testStudent.getCoins()); // +15 diff added
-        verify(progressRepo, times(1)).save(existingProgress);
+        SyncResponseDto res = offlineSyncService.syncProgress(testStudent, new SyncProgressRequest(List.of(item)));
+
+        assertEquals("ERROR_ANSWERS_REQUIRED", res.getItemStatuses().get("no-ans-1"));
+        verifyNoInteractions(scoringService);
+    }
+
+    @Test
+    void syncRewards_DirectClientXpDisabled() {
+        assertThrows(IllegalArgumentException.class,
+                () -> offlineSyncService.syncRewards(testStudent, new SyncRewardsRequest()));
     }
 }

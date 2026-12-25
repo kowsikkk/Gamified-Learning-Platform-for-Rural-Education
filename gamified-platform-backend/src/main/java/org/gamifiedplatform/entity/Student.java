@@ -39,10 +39,15 @@ public class Student {
     @Builder.Default
     private Integer coins = 0;
 
-    @OneToOne(cascade = CascadeType.ALL)
+    @ManyToOne(cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     @JoinColumn(name = "parent_id")
     @JsonIgnoreProperties({"password"})
     private Parent parent;
+
+    private String pendingParentEmail;
+
+    @Builder.Default
+    private Boolean parentLinkVerified = false;
 
     @Builder.Default
     @Enumerated(EnumType.STRING)

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import api from '../services/api';
+import api, { clearAuthSession } from '../services/api';
 
 const AuthContext = createContext(null);
 
@@ -50,7 +50,7 @@ export const AuthProvider = ({ children }) => {
         }
       }
     } catch (e) {
-      // Offline fallback
+      // Offline fallback: retain current cached session until online
     }
   }, [updateUser]);
 
@@ -64,10 +64,13 @@ export const AuthProvider = ({ children }) => {
         refreshProfile();
       }
     };
+    const handleAuthExpired = () => setUser(null);
 
     window.addEventListener('profilechanged', handleProfileChange);
+    window.addEventListener('auth-expired', handleAuthExpired);
     return () => {
       window.removeEventListener('profilechanged', handleProfileChange);
+      window.removeEventListener('auth-expired', handleAuthExpired);
     };
   }, [refreshProfile, updateUser]);
 
@@ -75,7 +78,7 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('token', token);
     localStorage.setItem('role', role);
     localStorage.setItem('name', name || '');
-    if (extraData.email) localStorage.setItem('userEmail', extraData.email);
+    if (extraData.email) localStorage.setItem('userEmail', extraData.email.toLowerCase());
     if (extraData.avatar) localStorage.setItem('userAvatar', extraData.avatar);
     if (extraData.profileFrame) localStorage.setItem('userProfileFrame', extraData.profileFrame);
     if (extraData.theme) localStorage.setItem('userTheme', extraData.theme);
@@ -84,7 +87,7 @@ export const AuthProvider = ({ children }) => {
       token,
       role,
       name,
-      email: extraData.email || '',
+      email: (extraData.email || '').toLowerCase(),
       avatar: extraData.avatar || 'boy',
       profileFrame: extraData.profileFrame || 'none',
       theme: extraData.theme || 'default',
@@ -98,7 +101,8 @@ export const AuthProvider = ({ children }) => {
   };
 
   const logout = () => {
-    localStorage.clear();
+    // Only clear auth session keys so language, theme, audio, and reading preferences persist.
+    clearAuthSession();
     setUser(null);
   };
 

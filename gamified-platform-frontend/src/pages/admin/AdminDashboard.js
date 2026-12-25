@@ -31,6 +31,7 @@ export function AdminSidebar() {
 const AdminDashboard = () => {
   const [stats, setStats] = useState(null);
   const [analytics, setAnalytics] = useState(null);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     Promise.all([adminService.getDashboard(), getAdminAnalytics()])
@@ -38,31 +39,37 @@ const AdminDashboard = () => {
         setStats(sRes.data.data);
         setAnalytics(aRes.data.data || null);
       })
-      .catch(() => {});
+      .catch(err => setError(err.response?.data?.message || 'Failed to load platform analytics.'));
   }, []);
 
   const cards = stats ? [
-    { label: 'Total Students', value: stats.totalStudents, color: 'var(--accent)' },
-    { label: 'Total Teachers', value: stats.totalTeachers, color: 'var(--green)' },
-    { label: 'Total Courses',  value: stats.totalCourses,  color: 'var(--purple)' },
-    { label: 'Total Lessons',  value: stats.totalLessons,  color: 'var(--teal, #06b6d4)' },
-    { label: 'Games Played',   value: analytics?.totalGamesPlayed || stats.totalQuizzes || 0, color: 'var(--amber)' },
-    { label: 'Total Parents',  value: stats.totalParents,  color: 'var(--rose)' },
-    { label: 'Platform Avg XP', value: `⚡ ${analytics?.averagePlatformXp || 320}`, color: 'var(--accent)' },
-    { label: 'Avg Score',      value: `${analytics?.averagePlatformScore || stats.averageScore}%`, color: 'var(--green)' },
+    { label: 'Total Students', value: stats.totalStudents ?? 0, color: 'var(--accent)' },
+    { label: 'Total Teachers', value: stats.totalTeachers ?? 0, color: 'var(--green)' },
+    { label: 'Total Courses',  value: stats.totalCourses ?? 0,  color: 'var(--purple)' },
+    { label: 'Total Lessons',  value: stats.totalLessons ?? 0,  color: 'var(--teal, #06b6d4)' },
+    { label: 'Games Played',   value: analytics?.totalGamesPlayed ?? 0, color: 'var(--amber)' },
+    { label: 'Total Parents',  value: stats.totalParents ?? 0,  color: 'var(--rose)' },
+    { label: 'Platform Avg XP', value: `⚡ ${analytics?.averagePlatformXp ?? 0}`, color: 'var(--accent)' },
+    { label: 'Avg Score',      value: `${analytics?.averagePlatformScore ?? 0}%`, color: 'var(--green)' },
   ] : [];
+
+  const villageDist = analytics?.villageDistribution || [];
+  const schoolDist = analytics?.topPerformingSchools || [];
+  const gradeDist = analytics?.gradeDistribution || [];
+  const monthlyGrowth = analytics?.monthlyGrowth || [];
 
   return (
     <div className="page">
       <div className="admin-banner">
         <h1>Administrator Dashboard 🛡️</h1>
-        <p>Rural education network monitoring, deployment metrics, and institutional oversight</p>
+        <p>Live database analytics, user oversight, and rural deployment coverage</p>
       </div>
 
       <div className="admin-layout">
         <AdminSidebar />
         <div className="admin-content">
-          {!stats ? <div className="loading" /> : (
+          {error && <div className="alert alert-error">{error}</div>}
+          {!stats && !error ? <div className="loading" /> : stats && (
             <>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 16, marginBottom: 24 }}>
                 {cards.map(c => (
@@ -78,38 +85,61 @@ const AdminDashboard = () => {
                 ))}
               </div>
 
-              {/* Geographic Village & School Distribution */}
               <div className="grid-2" style={{ marginBottom: 24 }}>
                 <div className="card">
                   <h3>🏘️ Village Coverage &amp; Enrolment</h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-                    {(analytics?.villageDistribution || [
-                      { village: 'Thiruvannamalai Rural', students: 28 },
-                      { village: 'Madurai East Rural', students: 22 },
-                      { village: 'Salem North', students: 18 }
-                    ]).map((v, i) => (
-                      <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface)', borderRadius: 6 }}>
-                        <span>{v.village}</span>
-                        <strong style={{ color: 'var(--accent)' }}>{v.students} students</strong>
-                      </div>
-                    ))}
-                  </div>
+                  {villageDist.length === 0 ? (
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No village enrolment data recorded yet.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+                      {villageDist.map((v, i) => (
+                        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface)', borderRadius: 6 }}>
+                          <span>{v.village}</span>
+                          <strong style={{ color: 'var(--accent)' }}>{v.students} students</strong>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="card">
                   <h3>🏫 School Participation</h3>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
-                    {(analytics?.topPerformingSchools || [
-                      { school: 'Govt Higher Secondary School', students: 35 },
-                      { school: 'Panchayat Union Middle School', students: 28 },
-                      { school: 'Rural Model Vidyalaya', students: 20 }
-                    ]).map((s, i) => (
-                      <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface)', borderRadius: 6 }}>
-                        <span>{s.school}</span>
-                        <strong style={{ color: 'var(--green)' }}>{s.students} active</strong>
-                      </div>
-                    ))}
-                  </div>
+                  {schoolDist.length === 0 ? (
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No school participation data recorded yet.</p>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+                      {schoolDist.map((s, i) => (
+                        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'var(--bg-surface)', borderRadius: 6 }}>
+                          <span>{s.school}</span>
+                          <strong style={{ color: 'var(--green)' }}>{s.students} students</strong>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid-2" style={{ marginBottom: 24 }}>
+                <div className="card">
+                  <h3>🎓 Grade Distribution</h3>
+                  {gradeDist.length === 0 ? (
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No student grade data recorded yet.</p>
+                  ) : gradeDist.map((g, i) => (
+                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)' }}>
+                      <span>{g.grade}</span><strong>{g.count}</strong>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="card">
+                  <h3>📈 Monthly Registrations</h3>
+                  {monthlyGrowth.length === 0 ? (
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No monthly registration data recorded yet.</p>
+                  ) : monthlyGrowth.map((m, i) => (
+                    <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border-light)' }}>
+                      <span>{m.month}</span><strong>{m.activeUsers} student(s)</strong>
+                    </div>
+                  ))}
                 </div>
               </div>
 

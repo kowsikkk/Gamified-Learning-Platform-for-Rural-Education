@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { generateAIStory } from '../services/aiService';
+import { offlineStorage } from '../utils/offlineStorage';
 import { audioEngine } from '../utils/audioEngine';
 import './AIStoryModal.css';
 
@@ -27,16 +28,26 @@ const AIStoryModal = ({ lesson, isOpen, onClose, studentClass = '5' }) => {
     setIsPlaying(false);
 
     try {
+      if (!navigator.onLine) {
+        const cached = await offlineStorage.getOfflineStory(lesson.lessonId, lang);
+        setStory(cached || null);
+        return;
+      }
       const res = await generateAIStory({
         lessonId: lesson.lessonId,
         topic: lesson.title,
         studentClass: String(cls),
         language: lang
       });
-      setStory(res.data.data);
+      const storyData = res.data.data;
+      setStory(storyData);
+      if (storyData) {
+        await offlineStorage.saveOfflineStory(lesson.lessonId, lang, storyData);
+      }
       audioEngine.playLevelUp();
     } catch (err) {
-      console.error(err);
+      const cached = await offlineStorage.getOfflineStory(lesson.lessonId, lang).catch(() => null);
+      setStory(cached || null);
     } finally {
       setLoading(false);
     }

@@ -1,9 +1,12 @@
 package org.gamifiedplatform.config;
 
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.jwt.JwtFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -17,6 +20,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -26,11 +30,26 @@ public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
 
+    @Value("${app.cors.allowed-origins:http://localhost:3000,http://localhost:3001}")
+    private String allowedOrigins;
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http.csrf(csrf -> csrf.disable())
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            .exceptionHandling(eh -> eh
+                .authenticationEntryPoint((req, res, ex) -> {
+                    res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    res.getWriter().write("{\"success\":false,\"message\":\"Authentication required\",\"data\":null}");
+                })
+                .accessDeniedHandler((req, res, ex) -> {
+                    res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    res.getWriter().write("{\"success\":false,\"message\":\"Access denied\",\"data\":null}");
+                })
+            )
             .authorizeHttpRequests(auth -> auth
                 // Public endpoints
                 .requestMatchers("/login", "/student/register", "/leaderboard",
@@ -38,16 +57,25 @@ public class SecurityConfig {
                     "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 // Admin only
                 .requestMatchers("/admin/**").hasRole("ADMIN")
-                // Teacher can also read lessons and courses (needed for CreateQuiz page)
+                // Teacher & Admin can read courses/lessons/quiz definitions needed for authoring
                 .requestMatchers("/student/lessons/**", "/student/courses", "/student/quiz/**")
                     .hasAnyRole("STUDENT", "TEACHER", "ADMIN")
                 // Notifications for all authenticated users
                 .requestMatchers("/notifications/**").authenticated()
-                // Role-based access
+                // Teacher & Admin endpoints
                 .requestMatchers("/teacher/**").hasAnyRole("TEACHER", "ADMIN")
                 .requestMatchers("/api/ai/question-generator/**").hasAnyRole("TEACHER", "ADMIN")
+                // AI chat history oversight enforces StudentAccessService ownership checks
+                .requestMatchers("/api/ai/chat/history/student/**").authenticated()
+                .requestMatchers("/api/ai/chat/history/**").hasAnyRole("STUDENT", "ADMIN")
+                // Student AI learning assistance & story mode (parents view summaries only)
+                .requestMatchers("/api/ai/chat", "/api/ai/story").hasAnyRole("STUDENT", "TEACHER", "ADMIN")
                 .requestMatchers("/api/ai/**").authenticated()
+                // Recommendations enforce StudentAccessService ownership checks for /{studentId}
+                .requestMatchers("/api/recommendation/student/*").authenticated()
+                .requestMatchers("/api/recommendation/student").hasAnyRole("STUDENT", "ADMIN")
                 .requestMatchers("/api/recommendation/**").authenticated()
+                // Student-only & Parent-only endpoints
                 .requestMatchers("/student/**").hasAnyRole("STUDENT", "ADMIN")
                 .requestMatchers("/parent/**").hasAnyRole("PARENT", "ADMIN")
                 .anyRequest().authenticated()
@@ -59,7 +87,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:3000", "http://localhost:3001"));
+        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);

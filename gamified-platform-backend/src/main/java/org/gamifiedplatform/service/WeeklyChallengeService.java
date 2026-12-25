@@ -2,12 +2,9 @@ package org.gamifiedplatform.service;
 
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.dto.ClaimRewardResponseDto;
-import org.gamifiedplatform.entity.Student;
-import org.gamifiedplatform.entity.StudentWeeklyChallenge;
-import org.gamifiedplatform.entity.WeeklyChallenge;
-import org.gamifiedplatform.repository.StudentRepository;
-import org.gamifiedplatform.repository.StudentWeeklyChallengeRepository;
-import org.gamifiedplatform.repository.WeeklyChallengeRepository;
+import org.gamifiedplatform.entity.*;
+import org.gamifiedplatform.repository.*;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,14 +21,15 @@ public class WeeklyChallengeService {
 
     private final WeeklyChallengeRepository challengeRepo;
     private final StudentWeeklyChallengeRepository studentChallengeRepo;
-    private final StudentRepository studentRepo;
+    private final BadgeRepository badgeRepo;
+    private final StudentBadgeRepository studentBadgeRepo;
     private final NotificationService notificationService;
+    private final RewardLedgerService rewardLedgerService;
 
     @Transactional
     public List<StudentWeeklyChallenge> getOrGenerateWeeklyChallenges(Student student) {
         LocalDate startOfWeek = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         List<StudentWeeklyChallenge> list = studentChallengeRepo.findByStudent_StudentIdAndWeekStartDate(student.getStudentId(), startOfWeek);
-
         if (!list.isEmpty()) {
             return list;
         }
@@ -85,7 +83,7 @@ public class WeeklyChallengeService {
         challengeRepo.save(WeeklyChallenge.builder()
                 .challengeCode("WC_SCORE_80")
                 .title("Score Above 80%")
-                .description("Score 80% or higher in at least 5 different quizzes")
+                .description("Score 80% or higher in at least 5 quizzes this week")
                 .icon("🎯")
                 .challengeType("HIGH_SCORE")
                 .targetCount(5)
@@ -97,12 +95,13 @@ public class WeeklyChallengeService {
 
     @Transactional
     public void trackEvent(Student student, String eventType, int amount) {
-        LocalDate startOfWeek = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        if (amount <= 0) return;
         List<StudentWeeklyChallenge> list = getOrGenerateWeeklyChallenges(student);
 
         for (StudentWeeklyChallenge sc : list) {
-            if (sc.getCompleted()) continue;
+            if (Boolean.TRUE.equals(sc.getCompleted())) continue;
             WeeklyChallenge c = sc.getChallenge();
+            if (c == null || c.getChallengeType() == null) continue;
 
             if (c.getChallengeType().equalsIgnoreCase(eventType)) {
                 sc.setCurrentCount(sc.getCurrentCount() + amount);
@@ -129,28 +128,53 @@ public class WeeklyChallengeService {
                 .orElseThrow(() -> new RuntimeException("Weekly challenge not found"));
 
         if (!sc.getStudent().getStudentId().equals(student.getStudentId())) {
-            throw new RuntimeException("Unauthorized claim");
+            throw new AccessDeniedException("Unauthorized challenge claim");
         }
-
-        if (!sc.getCompleted()) {
+        if (!Boolean.TRUE.equals(sc.getCompleted())) {
             return ClaimRewardResponseDto.builder().success(false).message("Challenge is not completed yet").build();
         }
-
-        if (sc.getClaimed()) {
+        if (Boolean.TRUE.equals(sc.getClaimed())) {
             return ClaimRewardResponseDto.builder().success(false).message("Challenge reward already claimed").build();
         }
 
         int xp = sc.getChallenge().getXpReward();
         int coins = sc.getChallenge().getCoinsReward();
+        String key = "WEEKLY_CHALLENGE:" + sc.getId();
+        boolean applied = rewardLedgerService.applyReward(
+                student, key, "WEEKLY_CHALLENGE", String.valueOf(sc.getId()), xp, coins,
+                "Weekly challenge: " + sc.getChallenge().getTitle()
+        );
+        if (!applied) {
+            return ClaimRewardResponseDto.builder().success(false).message("Challenge reward already claimed").build();
+        }
 
-        student.setXp(student.getXp() + xp);
-        student.setCoins(student.getCoins() + coins);
-        student.setLevel(Math.max(1, student.getXp() / 100 + 1));
-        studentRepo.save(student);
+        String badgeAwarded = null;
+        String rewardBadgeName = sc.getChallenge().getBadgeReward();
+        if (rewardBadgeName != null && !rewardBadgeName.isBlank()) {
+            if (!studentBadgeRepo.existsByStudent_StudentIdAndBadge_BadgeName(student.getStudentId(), rewardBadgeName)) {
+                badgeRepo.findByBadgeName(rewardBadgeName).ifPresent(badge ->
+                        studentBadgeRepo.save(StudentBadge.builder()
+                                .student(student)
+                                .badge(badge)
+                                .earnedDate(LocalDate.now())
+                                .build())
+                );
+                badgeAwarded = rewardBadgeName;
+            }
+        }
 
         sc.setClaimed(true);
         sc.setClaimedAt(LocalDateTime.now());
         studentChallengeRepo.save(sc);
+
+        notificationService.send(
+                student.getEmail(),
+                "STUDENT",
+                "🎁 Weekly Challenge Reward Claimed!",
+                "Claimed +" + xp + " XP and +" + coins + " Coins for '" + sc.getChallenge().getTitle() + "'!",
+                "CHALLENGE_CLAIMED",
+                "/student/rewards"
+        );
 
         return ClaimRewardResponseDto.builder()
                 .success(true)
@@ -160,7 +184,7 @@ public class WeeklyChallengeService {
                 .totalXp(student.getXp())
                 .totalCoins(student.getCoins())
                 .newLevel(student.getLevel())
-                .badgeAwarded(sc.getChallenge().getBadgeReward())
+                .badgeAwarded(badgeAwarded)
                 .build();
     }
 }

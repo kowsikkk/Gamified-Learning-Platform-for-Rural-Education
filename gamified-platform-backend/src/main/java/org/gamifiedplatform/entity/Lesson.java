@@ -34,6 +34,6 @@ public class Lesson {
     @OneToMany(mappedBy = "lesson", cascade = CascadeType.ALL)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    @JsonIgnoreProperties({"lesson"})
+    @JsonIgnoreProperties({"lesson", "correctAnswer"})
     private List<Quiz> quizzes;
 }

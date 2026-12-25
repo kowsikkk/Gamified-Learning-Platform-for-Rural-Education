@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { createCourse } from '../../services/teacherService';
 
 const CreateCourse = () => {
-  const [form, setForm] = useState({ title: '', description: '', difficulty: 'Easy', grade: 1 });
+  const [form, setForm] = useState({ title: '', description: '', difficulty: 'EASY', grade: 1 });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -42,9 +42,9 @@ const CreateCourse = () => {
           <div className="form-group">
             <label>Difficulty</label>
             <select value={form.difficulty} onChange={e => setForm({...form, difficulty: e.target.value})}>
-              <option>Easy</option>
-              <option>Medium</option>
-              <option>Hard</option>
+              <option value="EASY">Easy</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HARD">Hard</option>
             </select>
           </div>
           <div className="form-group">

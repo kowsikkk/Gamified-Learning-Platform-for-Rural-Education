@@ -2,116 +2,115 @@ package org.gamifiedplatform.service;
 
 import lombok.RequiredArgsConstructor;
 import org.gamifiedplatform.entity.*;
-import org.gamifiedplatform.repository.GameHistoryRepository;
-import org.gamifiedplatform.repository.ProgressRepository;
-import org.gamifiedplatform.repository.StudentBadgeRepository;
+import org.gamifiedplatform.repository.*;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class GameHistoryService {
 
-    private final GameHistoryRepository historyRepo;
+    private final GameHistoryRepository gameHistoryRepo;
     private final ProgressRepository progressRepo;
-    private final StudentBadgeRepository badgeRepo;
+    private final StudentBadgeRepository studentBadgeRepo;
 
-    @Transactional
-    public GameHistory logGamePlay(Student student, Lesson lesson, GameType gameType, int score, int correct, int total, int xp, int coins, int timeSeconds) {
-        GameHistory gh = GameHistory.builder()
+    public GameHistory logGamePlay(Student student, Lesson lesson, GameType gameType,
+                                   int score, int correctAnswers, int totalQuestions,
+                                   int xpEarned, int coinsEarned, int timeSpentSeconds) {
+        GameHistory history = GameHistory.builder()
                 .student(student)
                 .lesson(lesson)
-                .gameType(gameType)
+                .gameType(gameType != null ? gameType : GameType.BALLOON_POP)
                 .score(score)
-                .correctAnswers(correct)
-                .totalQuestions(total)
-                .xpEarned(xp)
-                .coinsEarned(coins)
-                .timeSpentSeconds(timeSeconds)
+                .correctAnswers(correctAnswers)
+                .totalQuestions(totalQuestions)
+                .xpEarned(xpEarned)
+                .coinsEarned(coinsEarned)
+                .timeSpentSeconds(timeSpentSeconds)
                 .playedAt(LocalDateTime.now())
                 .build();
-        return historyRepo.save(gh);
+        return gameHistoryRepo.save(history);
     }
 
     public List<GameHistory> getStudentGameHistory(Long studentId) {
-        return historyRepo.findByStudent_StudentIdOrderByPlayedAtDesc(studentId);
+        return gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(studentId);
     }
 
     public Map<String, Object> getGameStats(Long studentId) {
-        List<GameHistory> list = historyRepo.findByStudent_StudentIdOrderByPlayedAtDesc(studentId);
-        if (list.isEmpty()) {
-            return Map.of(
-                    "totalGamesPlayed", 0,
-                    "bestScore", 0,
-                    "averageScore", 0,
-                    "totalXpEarned", 0,
-                    "totalCoinsEarned", 0,
-                    "recentGames", Collections.emptyList()
-            );
-        }
-
+        List<GameHistory> list = gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(studentId);
         int totalGames = list.size();
         int bestScore = list.stream().mapToInt(g -> g.getScore() != null ? g.getScore() : 0).max().orElse(0);
         double avgScore = list.stream().mapToInt(g -> g.getScore() != null ? g.getScore() : 0).average().orElse(0.0);
         int totalXp = list.stream().mapToInt(g -> g.getXpEarned() != null ? g.getXpEarned() : 0).sum();
         int totalCoins = list.stream().mapToInt(g -> g.getCoinsEarned() != null ? g.getCoinsEarned() : 0).sum();
+        int totalTime = list.stream().mapToInt(g -> g.getTimeSpentSeconds() != null ? g.getTimeSpentSeconds() : 0).sum();
 
-        return Map.of(
-                "totalGamesPlayed", totalGames,
-                "bestScore", bestScore,
-                "averageScore", Math.round(avgScore),
-                "totalXpEarned", totalXp,
-                "totalCoinsEarned", totalCoins,
-                "recentGames", list.stream().limit(10).collect(Collectors.toList())
-        );
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("totalGamesPlayed", totalGames);
+        stats.put("bestScore", bestScore);
+        stats.put("averageScore", Math.round(avgScore * 10.0) / 10.0);
+        stats.put("totalXpEarned", totalXp);
+        stats.put("totalCoinsEarned", totalCoins);
+        stats.put("totalTimeSpentSeconds", totalTime);
+        stats.put("recentGames", list.stream().limit(10).toList());
+        return stats;
     }
 
     public List<Map<String, Object>> getLearningHistoryTimeline(Long studentId) {
         List<Map<String, Object>> timeline = new ArrayList<>();
 
-        // Lesson progress items
         List<Progress> progressList = progressRepo.findByStudent_StudentId(studentId);
         for (Progress p : progressList) {
-            if ("COMPLETED".equals(p.getStatus())) {
-                timeline.add(Map.of(
-                        "type", "LESSON_COMPLETED",
-                        "title", p.getLesson() != null ? p.getLesson().getTitle() : "Lesson Completed",
-                        "details", "Scored " + (p.getScore() != null ? p.getScore() : 0) + "% • +" + (p.getXpAwarded() != null ? p.getXpAwarded() : 0) + " XP",
-                        "timestamp", p.getCompletedAt() != null ? p.getCompletedAt().toString() : LocalDateTime.now().toString(),
-                        "icon", "📚"
-                ));
+            if ("COMPLETED".equals(p.getStatus()) && p.getLesson() != null) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("type", "LESSON_COMPLETED");
+                item.put("title", p.getLesson().getTitle() != null ? p.getLesson().getTitle() : "Lesson Completed");
+                item.put("subject", p.getLesson().getCourse() != null && p.getLesson().getCourse().getTitle() != null
+                        ? p.getLesson().getCourse().getTitle() : "General");
+                int sc = p.getBestScore() != null ? p.getBestScore() : (p.getScore() != null ? p.getScore() : 0);
+                int xp = p.getXpAwarded() != null ? p.getXpAwarded() : 0;
+                item.put("score", sc);
+                item.put("xp", xp);
+                item.put("details", "Scored " + sc + "% • +" + xp + " XP");
+                item.put("icon", "📖");
+                item.put("timestamp", p.getCompletedAt() != null ? p.getCompletedAt().toString() : LocalDateTime.now().toString());
+                timeline.add(item);
             }
         }
 
-        // Game history items
-        List<GameHistory> games = historyRepo.findByStudent_StudentIdOrderByPlayedAtDesc(studentId);
+        List<GameHistory> games = gameHistoryRepo.findByStudent_StudentIdOrderByPlayedAtDesc(studentId);
         for (GameHistory g : games) {
-            timeline.add(Map.of(
-                    "type", "GAME_PLAYED",
-                    "title", (g.getGameType() != null ? g.getGameType().name() : "Game") + " Played",
-                    "details", "Accuracy " + g.getScore() + "% (" + g.getCorrectAnswers() + "/" + g.getTotalQuestions() + ") • +" + g.getXpEarned() + " XP",
-                    "timestamp", g.getPlayedAt() != null ? g.getPlayedAt().toString() : LocalDateTime.now().toString(),
-                    "icon", "🎮"
-            ));
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("type", "GAME_PLAYED");
+            item.put("title", (g.getGameType() != null ? g.getGameType().name() : "Game") + " Played");
+            item.put("subject", g.getLesson() != null && g.getLesson().getTitle() != null ? g.getLesson().getTitle() : "Practice");
+            int sc = g.getScore() != null ? g.getScore() : 0;
+            int xp = g.getXpEarned() != null ? g.getXpEarned() : 0;
+            item.put("score", sc);
+            item.put("xp", xp);
+            item.put("details", "Accuracy " + sc + "% (" + (g.getCorrectAnswers() != null ? g.getCorrectAnswers() : 0) + "/" + (g.getTotalQuestions() != null ? g.getTotalQuestions() : 0) + ") • +" + xp + " XP");
+            item.put("icon", "🎮");
+            item.put("timestamp", g.getPlayedAt() != null ? g.getPlayedAt().toString() : LocalDateTime.now().toString());
+            timeline.add(item);
         }
 
-        // Badges earned
-        List<StudentBadge> badges = badgeRepo.findByStudent_StudentId(studentId);
-        for (StudentBadge b : badges) {
-            timeline.add(Map.of(
-                    "type", "BADGE_EARNED",
-                    "title", "Badge Unlocked: " + (b.getBadge() != null ? b.getBadge().getBadgeName() : "Badge"),
-                    "details", b.getBadge() != null ? b.getBadge().getDescription() : "Achievement milestone",
-                    "timestamp", b.getEarnedDate() != null ? b.getEarnedDate().atStartOfDay().toString() : LocalDateTime.now().toString(),
-                    "icon", "🏅"
-            ));
+        List<StudentBadge> badges = studentBadgeRepo.findByStudent_StudentId(studentId);
+        for (StudentBadge sb : badges) {
+            if (sb.getBadge() == null) continue;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("type", "BADGE_EARNED");
+            item.put("title", "Badge Unlocked: " + (sb.getBadge().getBadgeName() != null ? sb.getBadge().getBadgeName() : "Badge"));
+            item.put("subject", sb.getBadge().getDescription() != null ? sb.getBadge().getDescription() : "");
+            item.put("details", sb.getBadge().getDescription() != null ? sb.getBadge().getDescription() : "Achievement milestone");
+            item.put("score", 100);
+            item.put("xp", 0);
+            item.put("icon", sb.getBadge().getImage() != null ? sb.getBadge().getImage() : "🏅");
+            item.put("timestamp", sb.getEarnedDate() != null ? sb.getEarnedDate().atStartOfDay().toString() : LocalDateTime.now().toString());
+            timeline.add(item);
         }
 
-        // Sort descending by timestamp
         timeline.sort((a, b) -> String.valueOf(b.get("timestamp")).compareTo(String.valueOf(a.get("timestamp"))));
         return timeline;
     }

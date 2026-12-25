@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getStudents, getStudentProgress } from '../../services/teacherService';
+import { getStudents, getStudentProgress, getStudentAdaptive } from '../../services/teacherService';
 import { getLevel } from '../../utils/helpers';
 import './Teacher.css';
 
@@ -7,6 +7,7 @@ const TeacherStudents = () => {
   const [students, setStudents] = useState([]);
   const [selected, setSelected] = useState(null);
   const [progress, setProgress] = useState([]);
+  const [adaptive, setAdaptive] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -19,9 +20,16 @@ const TeacherStudents = () => {
   const viewProgress = async (student) => {
     setSelected(student);
     try {
-      const r = await getStudentProgress(student.studentId);
-      setProgress(r.data.data || []);
-    } catch { setProgress([]); }
+      const [pRes, aRes] = await Promise.all([
+        getStudentProgress(student.studentId),
+        getStudentAdaptive(student.studentId)
+      ]);
+      setProgress(pRes.data.data || []);
+      setAdaptive(aRes.data.data || []);
+    } catch {
+      setProgress([]);
+      setAdaptive([]);
+    }
   };
 
   if (loading) return <div className="loading">Loading students...</div>;
@@ -80,6 +88,21 @@ const TeacherStudents = () => {
                     </div>
                   </div>
                 ))
+              )}
+
+              {adaptive.length > 0 && (
+                <div style={{ marginTop: 18 }}>
+                  <h4 style={{ marginBottom: 8 }}>🧠 Adaptive Difficulty Recommendations</h4>
+                  {adaptive.map(rec => (
+                    <div key={rec.lessonId} style={{ padding: '8px 10px', marginBottom: 8, background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 600 }}>
+                        <span>{rec.lessonTitle}</span>
+                        <span style={{ color: 'var(--accent)' }}>{rec.recommendedDifficulty} ({rec.action})</span>
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 4 }}>{rec.explanation}</div>
+                    </div>
+                  ))}
+                </div>
               )}
             </>
           ) : (

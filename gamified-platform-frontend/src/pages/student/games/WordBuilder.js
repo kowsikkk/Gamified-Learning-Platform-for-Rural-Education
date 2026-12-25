@@ -1,27 +1,50 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import GameResult from './GameResult';
 
 const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
 
-const WordBuilder = ({ questions, onFinish, prevProgress, submitting, submitError, xpGained, coinsGained }) => {
+// Unicode/Tamil grapheme-safe splitter so combining vowel signs stay attached to base letters
+const splitGraphemes = (text) => {
+  const normalized = (text || '').trim();
+  if (!normalized) return [];
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    return Array.from(seg.segment(normalized), s => s.segment);
+  }
+  return Array.from(normalized);
+};
+
+const isAsciiOnly = (str) => /^[ -~]*$/.test(str || '');
+
+const WordBuilder = ({
+  questions, onFinish, prevProgress, submitting, submitError,
+  xpGained, coinsGained, verifiedScore, pendingSync
+}) => {
   const [current, setCurrent] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [xp, setXp] = useState(0);
   const [coins, setCoins] = useState(0);
+  const [answers, setAnswers] = useState([]);
   const [done, setDone] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
-  // For current question: the target word is correctAnswer
   const q = questions[current];
-  const target = q.correctAnswer.toUpperCase();
-  const [letters, setLetters] = useState(() => shuffle(target.split('').map((l, i) => ({ l, id: i, used: false }))));
-  const [built, setBuilt] = useState([]); // array of { l, id }
+  const rawAnswer = (q.correctAnswer || '').trim();
+  const target = useMemo(
+    () => (isAsciiOnly(rawAnswer) ? rawAnswer.toUpperCase() : rawAnswer),
+    [rawAnswer]
+  );
+  const targetGraphemes = useMemo(() => splitGraphemes(target), [target]);
+
+  const [letters, setLetters] = useState(() =>
+    shuffle(targetGraphemes.map((l, i) => ({ l, id: i, used: false })))
+  );
+  const [built, setBuilt] = useState([]);
 
   useEffect(() => {
-    const t = questions[current].correctAnswer.toUpperCase();
-    setLetters(shuffle(t.split('').map((l, i) => ({ l, id: i, used: false }))));
+    setLetters(shuffle(targetGraphemes.map((l, i) => ({ l, id: i, used: false }))));
     setBuilt([]);
-  }, [current, questions]);
+  }, [current, targetGraphemes]);
 
   const addLetter = (tile) => {
     if (tile.used) return;
@@ -38,9 +61,11 @@ const WordBuilder = ({ questions, onFinish, prevProgress, submitting, submitErro
   const checkWord = () => {
     const word = built.map(t => t.l).join('');
     const isCorrect = word === target;
+    const updatedAnswers = [...answers, { questionId: q.quizId, selectedAnswer: word }];
     const newCorrect = correct + (isCorrect ? 1 : 0);
-    const newXp      = xp + (isCorrect ? (q.xpReward || 20) : 0);
-    const newCoins   = coins + (isCorrect ? 5 : 0);
+    const newXp      = xp + (isCorrect ? (q.xpReward || 10) : 0);
+    const newCoins   = coins + (isCorrect ? 2 : 0);
+    setAnswers(updatedAnswers);
     setCorrect(newCorrect);
     setXp(newXp);
     setCoins(newCoins);
@@ -50,18 +75,31 @@ const WordBuilder = ({ questions, onFinish, prevProgress, submitting, submitErro
       setFeedback(null);
       if (current + 1 >= questions.length) {
         setDone(true);
-        onFinish(newCorrect, newXp, newCoins);
+        onFinish(newCorrect, newXp, newCoins, updatedAnswers);
       } else {
         setCurrent(c => c + 1);
       }
-    }, 1000);
+    }, 800);
   };
 
-  if (done) return (
-    <GameResult correct={correct} total={questions.length}
-      xpGained={xpGained} coinsGained={coinsGained}
-      prevProgress={prevProgress} submitting={submitting} submitError={submitError} />
-  );
+  if (done) {
+    const finalCorrect = verifiedScore !== null
+      ? Math.round((verifiedScore / 100) * questions.length)
+      : correct;
+    return (
+      <GameResult
+        correct={finalCorrect}
+        total={questions.length}
+        xpGained={xpGained}
+        coinsGained={coinsGained}
+        prevProgress={prevProgress}
+        submitting={submitting}
+        submitError={submitError}
+        questions={questions}
+        pendingSync={pendingSync}
+      />
+    );
+  }
 
   return (
     <div className="game-shell">
@@ -88,33 +126,39 @@ const WordBuilder = ({ questions, onFinish, prevProgress, submitting, submitErro
 
       <div className="word-hint">Build the answer word — tap letters to add, tap slots to remove</div>
 
-      {/* Answer slots */}
       <div className="word-target">
-        {Array.from({ length: target.length }).map((_, i) => (
-          <div key={i} className={`letter-slot ${built[i] ? 'filled' : ''}`}
-            onClick={() => built[i] && removeLetter(i)}>
+        {Array.from({ length: targetGraphemes.length }).map((_, i) => (
+          <button
+            type="button"
+            key={i}
+            className={`letter-slot ${built[i] ? 'filled' : ''}`}
+            onClick={() => built[i] && removeLetter(i)}
+          >
             {built[i]?.l || ''}
-          </div>
+          </button>
         ))}
       </div>
 
-      {/* Letter bank */}
       <div className="letter-bank">
         {letters.map((tile) => (
-          <div key={tile.id} className={`letter-tile ${tile.used ? 'used' : ''}`}
-            onClick={() => addLetter(tile)}>
+          <button
+            type="button"
+            key={tile.id}
+            className={`letter-tile ${tile.used ? 'used' : ''}`}
+            onClick={() => addLetter(tile)}
+            disabled={tile.used}
+          >
             {tile.l}
-          </div>
+          </button>
         ))}
       </div>
 
       <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-        <button className="btn btn-outline" onClick={() => {
-          const t = target;
-          setLetters(shuffle(t.split('').map((l, i) => ({ l, id: i, used: false }))));
+        <button type="button" className="btn btn-outline" onClick={() => {
+          setLetters(shuffle(targetGraphemes.map((l, i) => ({ l, id: i, used: false }))));
           setBuilt([]);
         }}>Reset</button>
-        <button className="btn btn-primary" onClick={checkWord} disabled={built.length !== target.length}>
+        <button type="button" className="btn btn-primary" onClick={checkWord} disabled={built.length !== targetGraphemes.length}>
           Check Word ✓
         </button>
       </div>

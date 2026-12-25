@@ -3,7 +3,10 @@ import GameResult from './GameResult';
 
 const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
 
-const PuzzleChallenge = ({ questions, onFinish, prevProgress, submitting, submitError, xpGained, coinsGained }) => {
+const PuzzleChallenge = ({
+  questions, onFinish, prevProgress, submitting, submitError,
+  xpGained, coinsGained, verifiedScore, pendingSync
+}) => {
   const [correct, setCorrect] = useState(0);
   const [xp, setXp] = useState(0);
   const [coins, setCoins] = useState(0);
@@ -68,8 +71,12 @@ const PuzzleChallenge = ({ questions, onFinish, prevProgress, submitting, submit
     setTimeout(() => {
       setFeedback(null);
       setDone(true);
-      onFinish(newCorrect, newXp, newCoins);
-    }, 1400);
+      const submittedAnswers = questions.map((q, i) => ({
+        questionId: q.quizId,
+        selectedAnswer: matches[i] || ''
+      }));
+      onFinish(newCorrect, newXp, newCoins, submittedAnswers);
+    }, 1000);
   };
 
   const handleReset = () => {
@@ -81,11 +88,24 @@ const PuzzleChallenge = ({ questions, onFinish, prevProgress, submitting, submit
     setShuffledAnswers(shuffle(questions.map((q, i) => ({ id: i, text: q.correctAnswer }))));
   };
 
-  if (done) return (
-    <GameResult correct={correct} total={questions.length}
-      xpGained={xpGained} coinsGained={coinsGained}
-      prevProgress={prevProgress} submitting={submitting} submitError={submitError} />
-  );
+  if (done) {
+    const finalCorrect = verifiedScore !== null
+      ? Math.round((verifiedScore / 100) * questions.length)
+      : correct;
+    return (
+      <GameResult
+        correct={finalCorrect}
+        total={questions.length}
+        xpGained={xpGained}
+        coinsGained={coinsGained}
+        prevProgress={prevProgress}
+        submitting={submitting}
+        submitError={submitError}
+        questions={questions}
+        pendingSync={pendingSync}
+      />
+    );
+  }
 
   const allMatched = Object.keys(matches).length === questions.length;
 

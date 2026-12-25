@@ -50,11 +50,45 @@ public class EmbeddingService {
         String providerUsed = localEmbeddingProvider.getProviderName();
         boolean semanticUsed = false;
 
-        for (PassageInput p : passages) {
-            EmbeddingResult res = embedWithProvider(p.text());
-            providerUsed = res.providerName();
-            semanticUsed = res.semantic();
-            computed.add(new EmbeddedPassage(p.source(), p.text(), res.vector(), providerUsed, semanticUsed));
+        // Embed all passages atomically with one provider so vector dimensions & spaces are always compatible.
+        boolean useGemini = geminiEmbeddingProvider.isAvailable();
+        if (useGemini) {
+            List<EmbeddedPassage> geminiPassages = new ArrayList<>(passages.size());
+            boolean allSucceeded = true;
+            for (PassageInput p : passages) {
+                double[] vec = geminiEmbeddingProvider.embed(p.text());
+                if (vec == null || vec.length == 0) {
+                    allSucceeded = false;
+                    break;
+                }
+                geminiPassages.add(new EmbeddedPassage(
+                        p.source(), p.text(), vec, geminiEmbeddingProvider.getProviderName(), true));
+            }
+            if (allSucceeded && !geminiPassages.isEmpty()) {
+                int dim = geminiPassages.get(0).vector().length;
+                boolean uniformDims = geminiPassages.stream().allMatch(ep -> ep.vector().length == dim);
+                if (uniformDims) {
+                    computed = geminiPassages;
+                    providerUsed = geminiEmbeddingProvider.getProviderName();
+                    semanticUsed = true;
+                } else {
+                    log.warn("Gemini returned inconsistent embedding dimensions for lesson {}. Falling back to {} for all passages.",
+                            lessonId, localEmbeddingProvider.getProviderName());
+                }
+            } else {
+                log.warn("Gemini embedding failed mid-batch for lesson {}. Falling back to {} for all passages to prevent vector mismatch.",
+                        lessonId, localEmbeddingProvider.getProviderName());
+            }
+        }
+
+        if (computed.isEmpty()) {
+            for (PassageInput p : passages) {
+                double[] vec = localEmbeddingProvider.embed(p.text());
+                computed.add(new EmbeddedPassage(
+                        p.source(), p.text(), vec, localEmbeddingProvider.getProviderName(), localEmbeddingProvider.isSemanticEmbeddingModel()));
+            }
+            providerUsed = localEmbeddingProvider.getProviderName();
+            semanticUsed = localEmbeddingProvider.isSemanticEmbeddingModel();
         }
 
         if (lessonId != null) {
@@ -68,6 +102,14 @@ public class EmbeddingService {
 
     public EmbeddingResult embedQuery(String queryText) {
         return embedWithProvider(queryText);
+    }
+
+    public EmbeddingResult embedQueryLocal(String queryText) {
+        return new EmbeddingResult(
+                localEmbeddingProvider.embed(queryText),
+                localEmbeddingProvider.getProviderName(),
+                localEmbeddingProvider.isSemanticEmbeddingModel()
+        );
     }
 
     public void evictLessonCache(Long lessonId) {

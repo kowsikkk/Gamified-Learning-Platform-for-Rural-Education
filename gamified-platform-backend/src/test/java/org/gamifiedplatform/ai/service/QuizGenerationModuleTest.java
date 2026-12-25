@@ -95,6 +95,7 @@ class QuizGenerationModuleTest {
         mockServer = MockRestServiceServer.createServer(rt);
         ReflectionTestUtils.setField(gemini, "apiKey", "dummy-key");
         ReflectionTestUtils.setField(gemini, "model", "gemini-3.5-flash-lite");
+        ReflectionTestUtils.setField(gemini, "maxRetries", 0);
 
         PromptBuilder promptBuilder = new PromptBuilder();
         QuestionGenerator questionGenerator = new QuestionGenerator(gemini, promptBuilder);

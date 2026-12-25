@@ -163,6 +163,26 @@ const AIReadingAssistantBar = ({ lesson, textToRead, isOpen, onClose }) => {
     }
   };
 
+  // Ensure speech stops cleanly whenever the modal closes or component unmounts
+  useEffect(() => {
+    if (!isOpen) {
+      window.speechSynthesis?.cancel();
+      setIsPlaying(false);
+      isPlayingRef.current = false;
+      setIsPaused(false);
+    }
+    return () => {
+      window.speechSynthesis?.cancel();
+      isPlayingRef.current = false;
+    };
+  }, [isOpen]);
+
+  const hasTamilVoice = voices.some(v => v.lang?.toLowerCase().includes('ta') || v.name?.toLowerCase().includes('tamil'));
+  const speechSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const activeVoiceObj = language === 'ta'
+    ? voices.find(v => v.lang?.toLowerCase().includes('ta') || v.name?.toLowerCase().includes('tamil'))
+    : voices.find(v => v.name === selectedVoice) || voices.find(v => v.lang?.startsWith('en'));
+
   if (!isOpen || !lesson) return null;
 
   const progressPct = sentences.length > 0 ? Math.round(((currentIdx + 1) / sentences.length) * 100) : 0;
@@ -188,6 +208,22 @@ const AIReadingAssistantBar = ({ lesson, textToRead, isOpen, onClose }) => {
         <div className="ai-reader-progress-track">
           <div className="ai-reader-progress-fill" style={{ width: `${progressPct}%` }} />
         </div>
+
+        {!speechSupported && (
+          <div style={{ background: 'rgba(239, 68, 68, 0.12)', color: '#ef4444', padding: '8px 16px', fontSize: '0.82rem' }}>
+            ⚠️ Speech synthesis is not supported in this browser. You can still read the highlighted sentences below.
+          </div>
+        )}
+        {speechSupported && language === 'ta' && !hasTamilVoice && (
+          <div style={{ background: 'rgba(245, 158, 11, 0.12)', color: '#d97706', padding: '8px 16px', fontSize: '0.82rem' }}>
+            ⚠️ No Tamil voice is installed on this device. Install a Tamil TTS voice in OS settings or switch to English narration.
+          </div>
+        )}
+        {speechSupported && activeVoiceObj && activeVoiceObj.localService === false && (
+          <div style={{ background: 'rgba(59, 130, 246, 0.12)', color: '#2563eb', padding: '6px 16px', fontSize: '0.78rem' }}>
+            🌐 Selected voice ({activeVoiceObj.name}) may require an active internet connection.
+          </div>
+        )}
 
         {/* Text Container with Highlighted Sentence */}
         <div className="ai-reader-body">

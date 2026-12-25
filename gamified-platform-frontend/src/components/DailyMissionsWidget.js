@@ -52,7 +52,7 @@ const DailyMissionsWidget = ({ onClaimSuccess }) => {
     <div className="card" style={{ marginBottom: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h3 style={{ margin: 0 }}>🎯 {t('dailyMissions')}</h3>
-        <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Resets midnight</span>
+        <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{t('resetsMidnight') || 'Resets midnight'}</span>
       </div>
 
       {feedback && (

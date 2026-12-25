@@ -13,11 +13,16 @@ import org.gamifiedplatform.entity.Student;
 import org.gamifiedplatform.repository.AIChatHistoryRepository;
 import org.gamifiedplatform.repository.LessonRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Deque;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * Orchestrates the RAG-based AI Doubt Assistant workflow:
@@ -31,6 +36,14 @@ public class DoubtAssistantService {
     private final RetrievalService retrievalService;
     private final AIChatHistoryRepository chatHistoryRepo;
     private final LessonRepository lessonRepo;
+
+    @Value("${ai.chat.max-question-chars:500}")
+    private int maxQuestionChars = 500;
+
+    @Value("${ai.chat.rate-limit-per-minute:20}")
+    private int rateLimitPerMinute = 20;
+
+    private final Map<Long, Deque<Long>> studentRequestTimestamps = new ConcurrentHashMap<>();
 
     public DoubtAssistantService(@Qualifier("geminiAIProvider") AIProvider aiProvider,
                                  PromptBuilder promptBuilder,
@@ -49,6 +62,12 @@ public class DoubtAssistantService {
         if (req.getQuestion() == null || req.getQuestion().trim().isEmpty()) {
             throw new IllegalArgumentException("Question must not be empty");
         }
+        String sanitizedQuestion = req.getQuestion().trim();
+        if (sanitizedQuestion.length() > maxQuestionChars) {
+            throw new IllegalArgumentException("Question is too long (maximum " + maxQuestionChars + " characters).");
+        }
+        enforceRateLimit(student);
+        req.setQuestion(retrievalService.sanitizeText(sanitizedQuestion));
 
         Lesson lesson = null;
         if (req.getLessonId() != null) {
@@ -96,6 +115,25 @@ public class DoubtAssistantService {
         }
 
         return response;
+    }
+
+    private void enforceRateLimit(Student student) {
+        if (student == null || student.getStudentId() == null || rateLimitPerMinute <= 0) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long windowStart = now - 60_000L;
+        Deque<Long> timestamps = studentRequestTimestamps.computeIfAbsent(
+                student.getStudentId(), k -> new ConcurrentLinkedDeque<>());
+        synchronized (timestamps) {
+            while (!timestamps.isEmpty() && timestamps.peekFirst() < windowStart) {
+                timestamps.pollFirst();
+            }
+            if (timestamps.size() >= rateLimitPerMinute) {
+                throw new IllegalArgumentException("Too many AI questions in a short time. Please wait a moment and try again.");
+            }
+            timestamps.addLast(now);
+        }
     }
 
     private AIChatResponseDto buildOutOfContextResponse(AIChatRequestDto req, RetrievalResult retrieval) {

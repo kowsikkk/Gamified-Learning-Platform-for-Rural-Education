@@ -1,4 +1,25 @@
-# Local environment files
+# Local environment and secret files
 .env
 .env.*
 !.env.example
+application-local.properties
+application-local.yml
+application-secret.properties
+application-prod.properties
+*.pem
+*.key
+*.p12
+*.jks
+
+# Build and dependency outputs
+**/node_modules/
+**/target/
+**/build/
+**/dist/
+**/coverage/
+
+# IDE and OS files
+.idea/workspace.xml
+.idea/dataSources.local.xml
+.DS_Store
+Thumbs.db

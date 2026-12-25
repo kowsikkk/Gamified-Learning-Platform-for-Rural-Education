@@ -44,3 +44,8 @@ export const getCertificates = () => api.get('/student/certificates');
 export const getGameHistory = () => api.get('/student/game-history');
 export const getGameStats = () => api.get('/student/game-stats');
 export const getLearningHistory = () => api.get('/student/learning-history');
+
+// Real Student Analytics & Adaptive Learning Engine
+export const getStudentAnalytics = () => api.get('/student/analytics');
+export const getAdaptiveOverview = () => api.get('/student/adaptive/overview');
+export const getAdaptiveForLesson = (lessonId) => api.get(`/student/adaptive/${lessonId}`);

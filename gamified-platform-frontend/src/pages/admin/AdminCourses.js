@@ -61,8 +61,8 @@ const AdminCourses = () => {
                       <td style={{ fontWeight: 600 }}>{c.title}</td>
                       <td style={{ color: 'var(--text-secondary)', maxWidth: 200 }}>{c.description}</td>
                       <td>
-                        <span style={{ color: diffColor[c.difficulty] || 'var(--text-muted)', fontWeight: 600, fontSize: '0.82rem' }}>
-                          {c.difficulty}
+                        <span style={{ color: diffColor[(c.difficulty || '').toUpperCase()] || 'var(--text-muted)', fontWeight: 600, fontSize: '0.82rem' }}>
+                          {(c.difficulty || 'EASY').toUpperCase()}
                         </span>
                       </td>
                       <td>{c.teacher?.name || '—'}</td>

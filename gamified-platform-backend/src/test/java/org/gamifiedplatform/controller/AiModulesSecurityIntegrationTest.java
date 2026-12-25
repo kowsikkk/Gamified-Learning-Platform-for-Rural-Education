@@ -6,8 +6,7 @@ import org.gamifiedplatform.entity.*;
 import org.gamifiedplatform.exception.GlobalExceptionHandler;
 import org.gamifiedplatform.jwt.JwtFilter;
 import org.gamifiedplatform.jwt.JwtUtil;
-import org.gamifiedplatform.repository.ParentRepository;
-import org.gamifiedplatform.repository.StudentRepository;
+import org.gamifiedplatform.repository.*;
 import org.gamifiedplatform.service.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +16,8 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -32,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {AIController.class, RecommendationController.class})
 @Import({SecurityConfig.class, JwtFilter.class, JwtUtil.class, GlobalExceptionHandler.class, AiModulesSecurityIntegrationTest.TestBeans.class})
 @TestPropertySource(properties = {
-        "jwt.secret=gamifiedPlatformSecretKey2024SuperSecureKeyForJWTTokenGeneration",
+        "jwt.secret=test-only-jwt-secret-key-with-more-than-32-characters-12345",
         "jwt.expiration=86400000"
 })
 class AiModulesSecurityIntegrationTest {
@@ -45,27 +46,28 @@ class AiModulesSecurityIntegrationTest {
 
     private String studentToken;
     private String teacherToken;
+    private String parentToken;
 
     @BeforeEach
     void initTokens() {
         studentToken = jwtUtil.generateToken("raju@edu.in", "STUDENT");
         teacherToken = jwtUtil.generateToken("teacher@edu.in", "TEACHER");
+        parentToken = jwtUtil.generateToken("parent@edu.in", "PARENT");
     }
 
     @Test
-    void unauthenticatedRequests_AreRejected() throws Exception {
+    void unauthenticatedRequests_Return401Unauthorized() throws Exception {
         mockMvc.perform(get("/api/recommendation/student"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         mockMvc.perform(post("/api/ai/question-generator")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"topic\":\"Plants\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void studentAuthorization_EnforcedAcrossQuizGenAndOtherStudentData() throws Exception {
-        // Student CANNOT call teacher AI quiz generator or approve endpoints
+    void studentAndParentAuthorization_EnforcedAcrossAiEndpoints() throws Exception {
         mockMvc.perform(post("/api/ai/question-generator")
                         .header("Authorization", "Bearer " + studentToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -76,6 +78,13 @@ class AiModulesSecurityIntegrationTest {
                         .header("Authorization", "Bearer " + studentToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"lessonId\":1,\"questions\":[{\"question\":\"Q?\",\"correctAnswer\":\"A\"}]}"))
+                .andExpect(status().isForbidden());
+
+        // Parents cannot use student AI chat or story endpoints directly
+        mockMvc.perform(post("/api/ai/chat")
+                        .header("Authorization", "Bearer " + parentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lessonId\":1,\"question\":\"What is photosynthesis?\"}"))
                 .andExpect(status().isForbidden());
 
         // Student CANNOT access another student's AI chat history or recommendations (ID 99 != 50)
@@ -103,14 +112,21 @@ class AiModulesSecurityIntegrationTest {
     }
 
     @Test
-    void teacherAuthorization_AllowsQuestionGenerationAndApproval() throws Exception {
+    void teacherAuthorization_AllowsOwnLessonQuestionGenAndBlocksOtherTeacher() throws Exception {
         mockMvc.perform(post("/api/ai/question-generator")
                         .header("Authorization", "Bearer " + teacherToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"topic\":\"Photosynthesis\",\"difficulty\":\"EASY\",\"numberOfQuestions\":1}"))
+                        .content("{\"lessonId\":1,\"topic\":\"Photosynthesis\",\"difficulty\":\"EASY\",\"numberOfQuestions\":1}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[0].correctAnswer").value("Chlorophyll"));
+
+        // Lesson 2 belongs to another teacher -> 403
+        mockMvc.perform(post("/api/ai/question-generator")
+                        .header("Authorization", "Bearer " + teacherToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"lessonId\":2,\"topic\":\"Algebra\",\"difficulty\":\"EASY\",\"numberOfQuestions\":1}"))
+                .andExpect(status().isForbidden());
 
         mockMvc.perform(post("/api/ai/question-generator/approve")
                         .header("Authorization", "Bearer " + teacherToken)
@@ -124,6 +140,12 @@ class AiModulesSecurityIntegrationTest {
     static class TestBeans {
         private static final Student RAJU = Student.builder()
                 .studentId(50L).name("Raju").email("raju@edu.in").studentClass("5").role(Role.STUDENT).build();
+        private static final Teacher TEACHER_ONE = Teacher.builder()
+                .teacherId(1L).name("Meena").email("teacher@edu.in").role(Role.TEACHER).build();
+        private static final Teacher TEACHER_TWO = Teacher.builder()
+                .teacherId(2L).name("Arun").email("other@edu.in").role(Role.TEACHER).build();
+        private static final Course COURSE_ONE = Course.builder().courseId(1L).title("Science").teacher(TEACHER_ONE).grade(5).build();
+        private static final Course COURSE_TWO = Course.builder().courseId(2L).title("Math").teacher(TEACHER_TWO).grade(6).build();
 
         @Bean
         StudentRepository studentRepository() {
@@ -142,30 +164,60 @@ class AiModulesSecurityIntegrationTest {
 
         @Bean
         ParentRepository parentRepository() {
-            return (ParentRepository) Proxy.newProxyInstance(
-                    ParentRepository.class.getClassLoader(),
-                    new Class<?>[]{ParentRepository.class},
-                    (p, m, a) -> switch (m.getName()) {
-                        case "hashCode" -> System.identityHashCode(p);
-                        case "equals" -> p == a[0];
-                        case "toString" -> "ParentRepositoryProxy";
-                        default -> Optional.empty();
-                    }
-            );
+            return simpleProxy(ParentRepository.class);
         }
 
         @Bean
-        StudentAccessService studentAccessService(StudentRepository sr, ParentRepository pr) {
-            return new StudentAccessService(sr, pr);
+        TeacherRepository teacherRepository() {
+            return simpleProxy(TeacherRepository.class);
+        }
+
+        @Bean
+        CourseRepository courseRepository() {
+            return simpleProxy(CourseRepository.class);
+        }
+
+        @Bean
+        ProgressRepository progressRepository() {
+            return simpleProxy(ProgressRepository.class);
+        }
+
+        @Bean
+        StudentAccessService studentAccessService(StudentRepository sr, ParentRepository pr,
+                                                  TeacherRepository tr, CourseRepository cr, ProgressRepository pgr) {
+            return new StudentAccessService(sr, pr, tr, cr, pgr);
         }
 
         @Bean
         StudentService studentService() {
-            return new StudentService(null, null, null, null, null, null, null, null, null, null, null, null, null) {
+            return new StudentService(null, null, null, null, null, null, null, null, null) {
                 @Override
                 public Student getProfile(String email) {
                     if ("raju@edu.in".equals(email)) return RAJU;
                     throw new RuntimeException("Student not found");
+                }
+            };
+        }
+
+        @Bean
+        LessonService lessonService() {
+            return new LessonService(null, null) {
+                @Override
+                public Lesson getById(Long id) {
+                    Course c = (id != null && id == 2L) ? COURSE_TWO : COURSE_ONE;
+                    return Lesson.builder().lessonId(id).title("Lesson " + id).course(c).build();
+                }
+            };
+        }
+
+        @Bean
+        CourseService courseService() {
+            return new CourseService(null, null) {
+                @Override
+                public void assertCanManageCourse(Authentication auth, Course course) {
+                    if (course.getTeacher() == null || !course.getTeacher().getEmail().equalsIgnoreCase(auth.getName())) {
+                        throw new AccessDeniedException("Not course owner");
+                    }
                 }
             };
         }
@@ -220,6 +272,20 @@ class AiModulesSecurityIntegrationTest {
                     return List.of();
                 }
             };
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> T simpleProxy(Class<T> type) {
+            return (T) Proxy.newProxyInstance(
+                    type.getClassLoader(),
+                    new Class<?>[]{type},
+                    (p, m, a) -> switch (m.getName()) {
+                        case "hashCode" -> System.identityHashCode(p);
+                        case "equals" -> p == a[0];
+                        case "toString" -> type.getSimpleName() + "Proxy";
+                        default -> Optional.empty();
+                    }
+            );
         }
     }
 }

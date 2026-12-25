@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import PrivateRoute from './auth/PrivateRoute';
@@ -5,39 +6,42 @@ import Navbar from './components/Navbar';
 
 import Login from './pages/Login';
 import Register from './pages/Register';
-
-import StudentDashboard from './pages/student/StudentDashboard';
-import Courses from './pages/student/Courses';
-import Lessons from './pages/student/Lessons';
-import Quiz from './pages/student/Quiz';
-import Leaderboard from './pages/student/Leaderboard';
-import Rewards from './pages/student/Rewards';
-
-import TeacherDashboard from './pages/teacher/TeacherDashboard';
-import TeacherCourses from './pages/teacher/TeacherCourses';
-import CreateCourse from './pages/teacher/CreateCourse';
-import CreateLesson from './pages/teacher/CreateLesson';
-import CreateQuiz from './pages/teacher/CreateQuiz';
-import TeacherStudents from './pages/teacher/TeacherStudents';
-
-import ParentDashboard from './pages/parent/ParentDashboard';
-
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminStudents from './pages/admin/AdminStudents';
-import AdminTeachers from './pages/admin/AdminTeachers';
-import AdminParents from './pages/admin/AdminParents';
-import AdminCourses from './pages/admin/AdminCourses';
-import AdminContent from './pages/admin/AdminContent';
-import AdminGamification from './pages/admin/AdminGamification';
-import AdminReports from './pages/admin/AdminReports';
-
-import LearningHistoryPage from './pages/student/LearningHistoryPage';
+import ActivateParent from './pages/ActivateParent';
 import VerifyCertificate from './pages/VerifyCertificate';
+
+// Route-based code splitting for low-bandwidth rural networks
+const StudentDashboard     = lazy(() => import('./pages/student/StudentDashboard'));
+const Courses              = lazy(() => import('./pages/student/Courses'));
+const Lessons              = lazy(() => import('./pages/student/Lessons'));
+const Quiz                 = lazy(() => import('./pages/student/Quiz'));
+const Leaderboard          = lazy(() => import('./pages/student/Leaderboard'));
+const Rewards              = lazy(() => import('./pages/student/Rewards'));
+const LearningHistoryPage  = lazy(() => import('./pages/student/LearningHistoryPage'));
+
+const TeacherDashboard     = lazy(() => import('./pages/teacher/TeacherDashboard'));
+const TeacherCourses       = lazy(() => import('./pages/teacher/TeacherCourses'));
+const CreateCourse         = lazy(() => import('./pages/teacher/CreateCourse'));
+const CreateLesson         = lazy(() => import('./pages/teacher/CreateLesson'));
+const CreateQuiz           = lazy(() => import('./pages/teacher/CreateQuiz'));
+const TeacherStudents      = lazy(() => import('./pages/teacher/TeacherStudents'));
+
+const ParentDashboard      = lazy(() => import('./pages/parent/ParentDashboard'));
+
+const AdminDashboard       = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminStudents        = lazy(() => import('./pages/admin/AdminStudents'));
+const AdminTeachers        = lazy(() => import('./pages/admin/AdminTeachers'));
+const AdminParents         = lazy(() => import('./pages/admin/AdminParents'));
+const AdminCourses         = lazy(() => import('./pages/admin/AdminCourses'));
+const AdminContent         = lazy(() => import('./pages/admin/AdminContent'));
+const AdminGamification    = lazy(() => import('./pages/admin/AdminGamification'));
+const AdminReports         = lazy(() => import('./pages/admin/AdminReports'));
 
 const Layout = ({ children }) => (
   <>
     <Navbar />
-    {children}
+    <Suspense fallback={<div className="loading">Loading...</div>}>
+      {children}
+    </Suspense>
   </>
 );
 
@@ -48,6 +52,7 @@ function App() {
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/activate-parent" element={<ActivateParent />} />
           <Route path="/verify-certificate/:certificateId" element={<VerifyCertificate />} />
           <Route path="/verify-certificate" element={<VerifyCertificate />} />
 
