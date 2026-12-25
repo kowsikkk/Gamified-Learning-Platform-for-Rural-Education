@@ -1,9 +1,9 @@
 # Multi-stage build for Spring Boot backend (Java 17, tuned for 512 MB container)
 FROM maven:3.9.16-eclipse-temurin-17-alpine AS builder
 WORKDIR /app
-COPY pom.xml ./
+COPY pom.xml maven-settings.xml ./
 COPY src/main ./src/main
-RUN mvn -B --no-transfer-progress -Dmaven.test.skip=true package
+RUN mvn -s /app/maven-settings.xml -B --no-transfer-progress -Dmaven.test.skip=true package
 
 # Runtime stage
 FROM eclipse-temurin:17-jre-alpine
