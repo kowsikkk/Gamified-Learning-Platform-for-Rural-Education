@@ -185,3 +185,26 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+@media (max-width: 600px) {
+  .ai-gen-overlay {
+    padding: 8px;
+  }
+
+  .ai-gen-modal {
+    height: 94vh;
+    max-height: none;
+    border-radius: 12px;
+  }
+
+  .ai-gen-body {
+    padding: 12px;
+  }
+
+  .ai-gen-results-header,
+  .ai-q-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}

@@ -4,6 +4,7 @@ import { getLessons, getProgress, downloadLesson, getAdaptiveOverview } from '..
 import { offlineStorage } from '../../utils/offlineStorage';
 import { audioEngine } from '../../utils/audioEngine';
 import { useTranslation } from '../../utils/i18n';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
 import SearchAndFilterBar from '../../components/SearchAndFilterBar';
 import AIDoubtAssistantModal from '../../components/AIDoubtAssistantModal';
 import AIStoryModal from '../../components/AIStoryModal';
@@ -28,6 +29,7 @@ const GAME_LABELS = {
 
 const Lessons = () => {
   const { t } = useTranslation();
+  const { isReady, isOnline } = useBackendReadiness();
   const { courseId } = useParams();
   const { state } = useLocation();
   const [lessons, setLessons] = useState([]);
@@ -60,10 +62,33 @@ const Lessons = () => {
   useEffect(() => {
     refreshDownloaded();
 
+    const loadOfflineLessons = async () => {
+      const [dls, cachedProg] = await Promise.all([
+        offlineStorage.getDownloadedLessons(),
+        offlineStorage.getCachedProgress()
+      ]);
+      const courseLessons = dls
+        .filter(d => String(d.bundle?.courseId) === String(courseId))
+        .map(d => d.bundle.lesson);
+      if (courseLessons.length > 0) {
+        setLessons(courseLessons);
+      }
+      if (cachedProg && cachedProg.length > 0) {
+        setProgressList(cachedProg);
+      }
+    };
+
+    if (!isOnline || !isReady) {
+      loadOfflineLessons().finally(() => setLoading(false));
+      return;
+    }
+
     Promise.all([getLessons(courseId), getProgress()])
       .then(([lRes, pRes]) => {
         setLessons(lRes.data.data || []);
-        setProgressList(pRes.data.data || []);
+        const pList = pRes.data.data || [];
+        setProgressList(pList);
+        offlineStorage.cacheProgress(pList);
         getAdaptiveOverview()
           .then(aRes => {
             const map = {};
@@ -72,18 +97,9 @@ const Lessons = () => {
           })
           .catch(() => {});
       })
-      .catch(async () => {
-        // Offline Fallback: Load lessons from local IndexedDB
-        const dls = await offlineStorage.getDownloadedLessons();
-        const courseLessons = dls
-          .filter(d => String(d.bundle?.courseId) === String(courseId))
-          .map(d => d.bundle.lesson);
-        if (courseLessons.length > 0) {
-          setLessons(courseLessons);
-        }
-      })
+      .catch(loadOfflineLessons)
       .finally(() => setLoading(false));
-  }, [courseId, refreshDownloaded]);
+  }, [courseId, refreshDownloaded, isOnline, isReady]);
 
   const handleDownload = async (e, lesson) => {
     e.stopPropagation();
@@ -225,7 +241,7 @@ const Lessons = () => {
                     {lesson.description || 'Interactive educational game challenge'}
                   </p>
 
-                  <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginTop: 4 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, flexWrap: 'wrap' }}>
                     {lesson.videoUrl && (
                       <a
                         href={lesson.videoUrl}
@@ -242,7 +258,7 @@ const Lessons = () => {
                     {isDownloaded ? (
                       <button
                         className="btn btn-outline"
-                        style={{ padding: '3px 8px', fontSize: '0.72rem', borderColor: 'var(--border)' }}
+                        style={{ padding: '4px 10px', fontSize: '0.74rem', borderColor: 'var(--border)' }}
                         onClick={(e) => handleDeleteDownload(e, lesson.lessonId)}
                         title="Remove offline copy"
                       >
@@ -251,9 +267,10 @@ const Lessons = () => {
                     ) : (
                       <button
                         className="btn btn-outline"
-                        style={{ padding: '3px 10px', fontSize: '0.74rem', color: 'var(--accent)', borderColor: 'var(--accent)' }}
+                        style={{ padding: '4px 10px', fontSize: '0.74rem', color: 'var(--accent)', borderColor: 'var(--accent)' }}
                         onClick={(e) => handleDownload(e, lesson)}
-                        disabled={downloadingId === lesson.lessonId}
+                        disabled={downloadingId === lesson.lessonId || !isOnline || !isReady}
+                        title={!isOnline || !isReady ? t('serverWakingDisabledHint') : undefined}
                       >
                         {downloadingId === lesson.lessonId ? t('downloading') : `📥 ${t('downloadForOffline')}`}
                       </button>

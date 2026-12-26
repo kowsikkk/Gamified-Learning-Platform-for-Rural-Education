@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { getNotifications, markNotificationRead, markAllNotificationsRead } from '../services/notificationService';
+import { useBackendReadiness } from '../context/BackendReadinessContext';
 import { useTranslation } from '../utils/i18n';
 import './NotificationDrawer.css';
 
@@ -17,26 +18,33 @@ const TYPE_ICONS = {
 
 const NotificationDrawer = ({ isOpen, onClose }) => {
   const { t } = useTranslation();
+  const { isReady, isOnline, isBackendBusy } = useBackendReadiness();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
+    if (!isOnline || !isReady) {
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
+      setError('');
       const res = await getNotifications();
       setNotifications(res.data.data || []);
     } catch (e) {
-      console.warn('Failed to load notifications:', e);
+      setError('Unable to load notifications right now.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [isOnline, isReady]);
 
   useEffect(() => {
     if (isOpen) {
       fetchNotifications();
     }
-  }, [isOpen]);
+  }, [isOpen, fetchNotifications]);
 
   const handleMarkRead = async (id) => {
     try {
@@ -65,15 +73,35 @@ const NotificationDrawer = ({ isOpen, onClose }) => {
             <h3>{t('notifications')}</h3>
           </div>
           <div className="notif-actions">
-            <button className="notif-mark-all" onClick={handleMarkAllRead}>
+            <button
+              type="button"
+              className="notif-mark-all"
+              onClick={handleMarkAllRead}
+              disabled={!isReady || isBackendBusy || !isOnline || notifications.length === 0}
+            >
               Mark all read
             </button>
-            <button className="notif-close" onClick={onClose}>✕</button>
+            <button type="button" className="notif-close" aria-label={t('close')} onClick={onClose}>✕</button>
           </div>
         </div>
 
         <div className="notif-body">
-          {loading ? (
+          {!isOnline ? (
+            <div className="notif-empty">
+              <span>📡</span>
+              <p>{t('offlineMode')}</p>
+            </div>
+          ) : isBackendBusy ? (
+            <div className="notif-empty">
+              <span>⏳</span>
+              <p>{t('serverWakingDisabledHint')}</p>
+            </div>
+          ) : error ? (
+            <div className="notif-empty">
+              <span>⚠️</span>
+              <p>{error}</p>
+            </div>
+          ) : loading ? (
             <div className="notif-loading">Loading notifications...</div>
           ) : notifications.length === 0 ? (
             <div className="notif-empty">

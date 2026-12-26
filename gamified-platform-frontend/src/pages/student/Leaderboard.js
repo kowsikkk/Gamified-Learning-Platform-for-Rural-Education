@@ -2,18 +2,24 @@ import { useState, useEffect, useCallback } from 'react';
 import { getLeaderboardPaged } from '../../services/studentService';
 import AvatarDisplay from '../../components/AvatarDisplay';
 import { useTranslation } from '../../utils/i18n';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
 import './Student.css';
 
 const PAGE_SIZE = 20;
 
 const Leaderboard = () => {
   const { t } = useTranslation();
+  const { isReady, isOnline } = useBackendReadiness();
   const [entries, setEntries] = useState([]);
   const [page, setPage] = useState(0);
   const [meta, setMeta] = useState({ totalPages: 1, totalElements: 0, hasNext: false, hasPrevious: false });
   const [loading, setLoading] = useState(true);
 
   const fetchLeaderboard = useCallback((targetPage = page) => {
+    if (!isOnline || !isReady) {
+      setLoading(false);
+      return;
+    }
     getLeaderboardPaged(targetPage, PAGE_SIZE)
       .then(r => {
         const data = r.data?.data;
@@ -32,7 +38,7 @@ const Leaderboard = () => {
       })
       .catch(() => setEntries([]))
       .finally(() => setLoading(false));
-  }, [page]);
+  }, [page, isOnline, isReady]);
 
   useEffect(() => {
     fetchLeaderboard(page);
@@ -69,25 +75,28 @@ const Leaderboard = () => {
           </div>
         ) : (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', padding: '8px 16px', color: 'var(--text-muted)', fontSize: '0.78rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ width: 56 }}>{t('rank')}</span>
-              <span style={{ flex: 1 }}>{t('student')}</span>
-              <span style={{ width: 90, textAlign: 'right' }}>XP</span>
-              <span style={{ width: 80, textAlign: 'right' }}>Lv</span>
+            <div className="leaderboard-head-row">
+              <span className="lb-col-rank">{t('rank')}</span>
+              <span className="lb-col-student">{t('student')}</span>
+              <span className="lb-col-xp">XP</span>
+              <span className="lb-col-lv">Lv</span>
             </div>
             {entries.map((entry, i) => {
               const rank = entry.rank || i + 1;
               return (
-                <div key={`${rank}-${entry.displayName || i}-${i}`} className={`leaderboard-row ${rank <= 3 ? `rank-${rank}` : ''}`} style={{ display: 'flex', alignItems: 'center' }}>
-                  <div className="leaderboard-rank" style={{ width: 56 }}>{rankEmoji(rank)}</div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1 }}>
-                    <AvatarDisplay avatar={entry.avatar || 'boy'} frame={entry.profileFrame || 'none'} size={34} />
-                    <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {entry.displayName || entry.name || 'Scholar'}
+                <div key={`${rank}-${entry.displayName || i}-${i}`} className={`leaderboard-row ${rank <= 3 ? `rank-${rank}` : ''}`}>
+                  <div className="leaderboard-rank lb-col-rank">{rankEmoji(rank)}</div>
+                  <div className="leaderboard-student lb-col-student">
+                    <AvatarDisplay avatar={entry.avatar || 'boy'} frame={entry.profileFrame || 'none'} size={30} />
+                    <div className="leaderboard-name-wrap">
+                      <div className="leaderboard-name">
+                        {entry.displayName || entry.name || 'Scholar'}
+                      </div>
+                      <div className="leaderboard-mobile-lv">Lv.{entry.level || 1}</div>
                     </div>
                   </div>
-                  <div className="leaderboard-xp" style={{ width: 90, textAlign: 'right' }}>⚡ {entry.xp}</div>
-                  <div style={{ width: 80, textAlign: 'right', color: 'var(--purple)', fontWeight: 600, fontSize: '0.9rem' }}>
+                  <div className="leaderboard-xp lb-col-xp">⚡ {entry.xp}</div>
+                  <div className="leaderboard-lv lb-col-lv">
                     Lv.{entry.level || 1}
                   </div>
                 </div>
@@ -95,7 +104,7 @@ const Leaderboard = () => {
             })}
 
             {meta.totalPages > 1 && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 14, marginTop: 8, borderTop: '1px solid var(--border)' }}>
+              <div className="leaderboard-pagination">
                 <button
                   type="button"
                   className="btn btn-outline"

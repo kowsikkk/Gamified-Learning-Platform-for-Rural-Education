@@ -108,3 +108,23 @@
 .day-icon {
   font-size: 0.95rem;
 }
+
+@media (max-width: 600px) {
+  .streak-widget-card {
+    padding: 14px 12px;
+  }
+
+  .streak-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .streak-claim-btn {
+    width: 100%;
+  }
+
+  .streak-days-row {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+  }
+}

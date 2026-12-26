@@ -66,6 +66,12 @@ body {
   color: var(--text-primary);
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  overflow-wrap: break-word;
+}
+
+img, svg, canvas, video {
+  max-width: 100%;
 }
 
 /* ── Layout ── */
@@ -177,7 +183,18 @@ body {
 }
 @media (max-width: 600px) {
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
-  .page { padding: 16px; }
+  .page { padding: 14px 12px; }
+  .card { padding: 16px; }
+  h1 { font-size: 1.3rem; margin-bottom: 16px; }
+  h2 { font-size: 1.1rem; }
+  .btn { min-height: 38px; justify-content: center; }
+  th, td { padding: 10px 10px; font-size: 0.82rem; }
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* ── Progress Bar ── */

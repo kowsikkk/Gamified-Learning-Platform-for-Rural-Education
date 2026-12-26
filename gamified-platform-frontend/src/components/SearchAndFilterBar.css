@@ -83,3 +83,19 @@
 .offline-checkbox-label input {
   cursor: pointer;
 }
+
+@media (max-width: 600px) {
+  .search-filter-card {
+    padding: 12px;
+  }
+
+  .filter-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .filter-select,
+  .offline-checkbox-label {
+    width: 100%;
+  }
+}

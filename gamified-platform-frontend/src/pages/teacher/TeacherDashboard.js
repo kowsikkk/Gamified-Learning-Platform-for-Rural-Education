@@ -2,9 +2,12 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { getCourses, getStudents, getStudentClusters } from '../../services/teacherService';
 import { getTeacherAnalytics } from '../../services/analyticsService';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
+import { getFriendlyErrorMessage } from '../../utils/errorMessages';
 import './Teacher.css';
 
 const TeacherDashboard = () => {
+  const { isReady, isOnline } = useBackendReadiness();
   const [courses, setCourses] = useState([]);
   const [students, setStudents] = useState([]);
   const [analytics, setAnalytics] = useState(null);
@@ -13,6 +16,12 @@ const TeacherDashboard = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!isOnline || !isReady) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
     Promise.all([
       getCourses(),
       getStudents(),
@@ -25,9 +34,9 @@ const TeacherDashboard = () => {
         setAnalytics(a.data.data || null);
         setClusters(cl.data?.data || null);
       })
-      .catch(err => setError(err.response?.data?.message || 'Failed to load teacher analytics.'))
+      .catch(err => setError(getFriendlyErrorMessage(err, 'Failed to load teacher analytics.')))
       .finally(() => setLoading(false));
-  }, []);
+  }, [isOnline, isReady]);
 
   if (loading) return <div className="loading">Loading teacher analytics...</div>;
 

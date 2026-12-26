@@ -343,14 +343,14 @@ const Rewards = () => {
       {/* TAB 2: ACHIEVEMENTS */}
       {activeTab === 'achievements' && (
         <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 8 }}>
             <h3 style={{ margin: 0 }}>🎯 {t('milestoneAchievements')}</h3>
             <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
               Achievements unlock XP, Coins, and Badges automatically!
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: 14 }}>
             {achievements.map(sa => {
               const a = sa.achievement;
               const isUnlocked = sa.unlocked;

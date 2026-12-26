@@ -1,8 +1,11 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { BackendReadinessProvider } from './context/BackendReadinessContext';
 import PrivateRoute from './auth/PrivateRoute';
 import Navbar from './components/Navbar';
+import BackendStatusBanner from './components/BackendStatusBanner';
+import OfflineStatusBar from './components/OfflineStatusBar';
 
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -47,9 +50,12 @@ const Layout = ({ children }) => (
 
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <BackendReadinessProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <OfflineStatusBar />
+          <BackendStatusBanner />
+          <Routes>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/activate-parent" element={<ActivateParent />} />
@@ -133,8 +139,9 @@ function App() {
           <Route path="/" element={<Navigate to="/login" />} />
           <Route path="*" element={<Navigate to="/login" />} />
         </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+        </BrowserRouter>
+      </AuthProvider>
+    </BackendReadinessProvider>
   );
 }
 

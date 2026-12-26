@@ -57,6 +57,7 @@ const AdminGamification = () => {
           {/* XP Rules */}
           <div className="card" style={{ marginBottom: 24 }}>
             <h3>XP Rules</h3>
+            <div style={{ overflowX: 'auto' }}>
             <table>
               <thead>
                 <tr><th>Event</th><th>XP Reward</th></tr>
@@ -72,6 +73,7 @@ const AdminGamification = () => {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Badges */}
@@ -80,7 +82,7 @@ const AdminGamification = () => {
               <h3>Badge Catalog ({badges.length})</h3>
               <button className="btn btn-primary" onClick={openAdd}>Add Badge</button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 14 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
               {badges.map(b => (
                 <div key={b.badgeId} style={{
                   background: 'var(--bg-surface)',

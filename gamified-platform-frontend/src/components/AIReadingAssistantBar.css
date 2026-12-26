@@ -141,3 +141,35 @@
   font-size: 0.78rem;
   outline: none;
 }
+
+@media (max-width: 600px) {
+  .ai-reader-overlay {
+    padding: 8px;
+  }
+
+  .ai-reader-modal {
+    height: 94vh;
+    max-height: none;
+    border-radius: 12px;
+  }
+
+  .ai-reader-body {
+    padding: 14px;
+  }
+
+  .ai-sentences-box {
+    font-size: 1.05rem;
+    line-height: 1.85;
+  }
+
+  .ai-reader-controls {
+    padding: 12px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ai-controls-left,
+  .ai-controls-right {
+    justify-content: space-between;
+  }
+}

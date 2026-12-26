@@ -1,60 +1,78 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { verifyCertificate } from '../services/analyticsService';
+import { useBackendReadiness } from '../context/BackendReadinessContext';
+import { useTranslation } from '../utils/i18n';
+import { getFriendlyErrorMessage } from '../utils/errorMessages';
 import './Auth.css';
 
 const VerifyCertificate = () => {
+  const { t } = useTranslation();
+  const { isReady, isOnline, isBackendBusy } = useBackendReadiness();
   const { certificateId } = useParams();
   const [result, setResult] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(certificateId));
   const [searchCode, setSearchCode] = useState(certificateId || '');
+  const [verifyError, setVerifyError] = useState('');
 
-  const doVerify = async (code) => {
-    if (!code) return;
+  const doVerify = useCallback(async (code) => {
+    const trimmed = (code || '').trim();
+    if (!trimmed) return;
     setLoading(true);
+    setVerifyError('');
     try {
-      const res = await verifyCertificate(code);
+      const res = await verifyCertificate(trimmed);
       setResult(res.data.data);
     } catch (e) {
-      setResult({ valid: false, message: 'Invalid or unverified certificate code.' });
+      if (e?.classified?.isBackendUnavailable) {
+        setVerifyError(getFriendlyErrorMessage(e, 'Server is currently unavailable. Please try again shortly.'));
+      } else {
+        setResult({ valid: false, message: getFriendlyErrorMessage(e, 'Invalid or unverified certificate code.') });
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (certificateId) {
+    if (certificateId && isReady && isOnline) {
       doVerify(certificateId);
-    } else {
+    } else if (!certificateId) {
       setLoading(false);
     }
-  }, [certificateId]);
+  }, [certificateId, isReady, isOnline, doVerify]);
+
+  const submitDisabled = loading || !isOnline || isBackendBusy;
 
   return (
-    <div className="auth-container" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div className="card" style={{ maxWidth: 540, width: '100%', padding: 32, textAlign: 'center' }}>
+    <div className="auth-page">
+      <div className="card verify-cert-card" style={{ maxWidth: 540, width: '100%', padding: '28px 24px', textAlign: 'center' }}>
         <div style={{ fontSize: '3rem', marginBottom: 12 }}>🏛️</div>
         <h2 style={{ marginBottom: 6 }}>Official Certificate Verification</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: 24 }}>
           Gamified Learning Platform for Rural Education
         </p>
 
-        <form onSubmit={(e) => { e.preventDefault(); doVerify(searchCode); }} style={{ display: 'flex', gap: 8, marginBottom: 24 }}>
+        <form className="verify-cert-form" onSubmit={(e) => { e.preventDefault(); if (!submitDisabled) doVerify(searchCode); }}>
           <input
             type="text"
             placeholder="Enter Certificate Number or QR Code..."
             value={searchCode}
             onChange={(e) => setSearchCode(e.target.value)}
-            style={{
-              flex: 1, padding: '10px 14px', borderRadius: 8,
-              background: 'var(--bg-surface)', border: '1px solid var(--border)',
-              color: 'var(--text-primary)', outline: 'none'
-            }}
+            className="verify-cert-input"
           />
-          <button className="btn btn-primary" type="submit">Verify</button>
+          <button className="btn btn-primary" type="submit" disabled={submitDisabled}>
+            {loading ? t('loading') : 'Verify'}
+          </button>
         </form>
+        {isBackendBusy && (
+          <p className="auth-helper-note" style={{ marginBottom: 16 }}>{t('serverWakingDisabledHint')}</p>
+        )}
+        {verifyError && (
+          <div className="alert alert-error" role="alert">{verifyError}</div>
+        )}
 
-        {loading ? (
+        {loading && !isBackendBusy ? (
           <div style={{ color: 'var(--text-secondary)', padding: 20 }}>Verifying certificate with secure server...</div>
         ) : result ? (
           result.valid ? (

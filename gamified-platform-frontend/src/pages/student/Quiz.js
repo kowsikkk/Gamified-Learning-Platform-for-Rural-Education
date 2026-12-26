@@ -4,6 +4,7 @@ import { getQuiz, submitQuiz, getProgress, downloadLesson } from '../../services
 import { offlineStorage } from '../../utils/offlineStorage';
 import { syncEngine } from '../../utils/syncEngine';
 import { audioEngine } from '../../utils/audioEngine';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
 import BalloonPop      from './games/BalloonPop';
 import TreasureHunt    from './games/TreasureHunt';
 import WordBuilder     from './games/WordBuilder';
@@ -32,9 +33,11 @@ const Quiz = () => {
   const { lessonId } = useParams();
   const { state }    = useLocation();
   const navigate     = useNavigate();
+  const { isReady, isOnline } = useBackendReadiness();
 
   const startTimeRef = useRef(Date.now());
   const attemptIdRef = useRef(createAttemptId());
+  const submitLockRef = useRef(false);
 
   const [questions, setQuestions]       = useState([]);
   const [contentVersion, setContentVersion] = useState(null);
@@ -54,8 +57,30 @@ const Quiz = () => {
   useEffect(() => {
     startTimeRef.current = Date.now();
     attemptIdRef.current = createAttemptId();
+    submitLockRef.current = false;
     setLoading(true);
     setLoadError('');
+
+    const loadOfflineFallback = async () => {
+      try {
+        const offlineBundle = await offlineStorage.getDownloadedLesson(lessonId);
+        if (offlineBundle && offlineBundle.quizzes && offlineBundle.quizzes.length > 0) {
+          setQuestions(offlineBundle.quizzes);
+          setContentVersion(offlineBundle.contentVersion || null);
+          if (offlineBundle.gameType) setDetectedGameType(offlineBundle.gameType);
+          setOfflineNotice(true);
+        } else {
+          setLoadError('No offline copy found for this lesson. Please connect to internet to download it first.');
+        }
+      } catch {
+        setLoadError('Failed to load game. Please check your connection.');
+      }
+    };
+
+    if (!isOnline || !isReady) {
+      loadOfflineFallback().finally(() => setLoading(false));
+      return;
+    }
 
     const loadOnline = async () => {
       const requestedType = state?.gameType || 'BALLOON_POP';
@@ -65,6 +90,7 @@ const Quiz = () => {
         setQuestions(bundle?.quizzes || []);
         setContentVersion(bundle?.contentVersion || null);
         if (bundle?.gameType) setDetectedGameType(bundle.gameType);
+        setOfflineNotice(false);
         const prev = (progressRes.data.data || []).find(
           p => String(p.lesson?.lessonId) === String(lessonId)
         );
@@ -73,6 +99,7 @@ const Quiz = () => {
         const [quizRes, progressRes] = await Promise.all([getQuiz(lessonId), getProgress()]);
         const qList = quizRes.data?.data || [];
         setQuestions(qList);
+        setOfflineNotice(false);
         if (qList.length > 0 && qList[0].contentVersion) {
           setContentVersion(qList[0].contentVersion);
         }
@@ -84,25 +111,13 @@ const Quiz = () => {
     };
 
     loadOnline()
-      .catch(async () => {
-        try {
-          const offlineBundle = await offlineStorage.getDownloadedLesson(lessonId);
-          if (offlineBundle && offlineBundle.quizzes && offlineBundle.quizzes.length > 0) {
-            setQuestions(offlineBundle.quizzes);
-            setContentVersion(offlineBundle.contentVersion || null);
-            if (offlineBundle.gameType) setDetectedGameType(offlineBundle.gameType);
-            setOfflineNotice(true);
-          } else {
-            setLoadError('No offline copy found for this lesson. Please connect to internet to download it first.');
-          }
-        } catch {
-          setLoadError('Failed to load game. Please check your connection.');
-        }
-      })
+      .catch(loadOfflineFallback)
       .finally(() => setLoading(false));
-  }, [lessonId, state?.gameType]);
+  }, [lessonId, state?.gameType, isOnline, isReady]);
 
   const handleFinish = async (localCorrect, localXp, localCoins, submittedAnswers = []) => {
+    if (submitLockRef.current) return;
+    submitLockRef.current = true;
     const elapsedSeconds = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 1000));
     setSubmitting(true);
     setSubmitError('');
@@ -129,7 +144,7 @@ const Quiz = () => {
       correctAnswers: localCorrect
     };
 
-    if (navigator.onLine && !offlineNotice) {
+    if (isOnline && isReady && !offlineNotice) {
       try {
         const res = await submitQuiz(payload);
         const result = res.data?.data;
@@ -143,6 +158,7 @@ const Quiz = () => {
         window.dispatchEvent(new Event('profilechanged'));
         audioEngine.playLevelUp();
       } catch (e) {
+        // Safe idempotent fallback: same clientSyncId prevents duplicate attempts or double rewards on retry.
         await syncEngine.queueProgress(payload);
         setXpGained(0);
         setCoinsGained(0);

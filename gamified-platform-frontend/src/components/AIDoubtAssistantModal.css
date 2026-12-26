@@ -346,3 +346,34 @@
   border-radius: 10px;
   font-size: 0.84rem;
 }
+
+@media (max-width: 600px) {
+  .ai-chat-overlay {
+    padding: 8px;
+  }
+
+  .ai-chat-modal {
+    height: 94vh;
+    max-height: none;
+    border-radius: 12px;
+  }
+
+  .ai-chat-header {
+    padding: 12px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ai-message-row {
+    max-width: 96%;
+  }
+
+  .ai-chat-input-form {
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .ai-send-btn {
+    padding: 10px 14px;
+  }
+}

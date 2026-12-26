@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api, { clearAuthSession } from '../services/api';
+import { useBackendReadiness } from './BackendReadinessContext';
 
 const AuthContext = createContext(null);
 
@@ -20,6 +21,7 @@ const getUserFromStorage = () => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(getUserFromStorage);
+  const { isReady, isOnline } = useBackendReadiness();
 
   const updateUser = useCallback((updatedFields) => {
     if (!updatedFields) return;
@@ -55,7 +57,9 @@ export const AuthProvider = ({ children }) => {
   }, [updateUser]);
 
   useEffect(() => {
-    refreshProfile();
+    if (isReady && isOnline) {
+      refreshProfile();
+    }
 
     const handleProfileChange = (e) => {
       if (e.detail) {
@@ -72,7 +76,7 @@ export const AuthProvider = ({ children }) => {
       window.removeEventListener('profilechanged', handleProfileChange);
       window.removeEventListener('auth-expired', handleAuthExpired);
     };
-  }, [refreshProfile, updateUser]);
+  }, [refreshProfile, updateUser, isReady, isOnline]);
 
   const login = (token, role, name, extraData = {}) => {
     localStorage.setItem('token', token);

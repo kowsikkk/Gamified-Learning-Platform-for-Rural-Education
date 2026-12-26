@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import adminService from '../../services/adminService';
 import { getAdminAnalytics } from '../../services/analyticsService';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
+import { getFriendlyErrorMessage } from '../../utils/errorMessages';
 import './Admin.css';
 
 const NAV = [
@@ -29,18 +31,21 @@ export function AdminSidebar() {
 }
 
 const AdminDashboard = () => {
+  const { isReady, isOnline } = useBackendReadiness();
   const [stats, setStats] = useState(null);
   const [analytics, setAnalytics] = useState(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!isOnline || !isReady) return;
+    setError('');
     Promise.all([adminService.getDashboard(), getAdminAnalytics()])
       .then(([sRes, aRes]) => {
         setStats(sRes.data.data);
         setAnalytics(aRes.data.data || null);
       })
-      .catch(err => setError(err.response?.data?.message || 'Failed to load platform analytics.'));
-  }, []);
+      .catch(err => setError(getFriendlyErrorMessage(err, 'Failed to load platform analytics.')));
+  }, [isOnline, isReady]);
 
   const cards = stats ? [
     { label: 'Total Students', value: stats.totalStudents ?? 0, color: 'var(--accent)' },
@@ -71,7 +76,7 @@ const AdminDashboard = () => {
           {error && <div className="alert alert-error">{error}</div>}
           {!stats && !error ? <div className="loading" /> : stats && (
             <>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 16, marginBottom: 24 }}>
+              <div className="admin-stats">
                 {cards.map(c => (
                   <div key={c.label} className="admin-stat-card">
                     <div className="admin-stat-icon" style={{ background: `${c.color}22` }}>
@@ -145,7 +150,7 @@ const AdminDashboard = () => {
 
               <div className="card">
                 <h3>Quick Administrative Tools</h3>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginTop: 12 }}>
+                <div className="admin-quick-tools">
                   {NAV.slice(1).map(n => (
                     <Link key={n.to} to={n.to} className="btn btn-outline" style={{ justifyContent: 'center' }}>
                       {n.label}

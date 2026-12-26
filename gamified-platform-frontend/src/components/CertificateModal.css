@@ -220,3 +220,58 @@
   font-size: 0.88rem;
   cursor: pointer;
 }
+
+@media (max-width: 640px) {
+  .cert-overlay {
+    padding: 10px;
+  }
+
+  .cert-modal {
+    max-height: 94vh;
+    overflow-y: auto;
+  }
+
+  .cert-frame {
+    padding: 10px;
+    margin: 10px;
+    border-width: 5px;
+  }
+
+  .cert-inner-border {
+    padding: 14px 10px;
+  }
+
+  .cert-headline {
+    font-size: 1.2rem;
+  }
+
+  .cert-student-name {
+    font-size: 1.35rem;
+  }
+
+  .cert-footer-row {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    text-align: center;
+  }
+
+  .cert-meta-col,
+  .cert-sign-col {
+    text-align: center;
+  }
+
+  .cert-signature-line {
+    margin: 0 auto 4px;
+  }
+
+  .cert-actions-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .cert-download-btn,
+  .cert-copy-link-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

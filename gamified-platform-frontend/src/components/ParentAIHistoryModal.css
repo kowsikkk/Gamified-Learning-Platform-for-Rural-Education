@@ -132,3 +132,24 @@
   border-radius: 10px;
   padding: 14px 16px;
 }
+
+@media (max-width: 600px) {
+  .parent-ai-overlay {
+    padding: 8px;
+  }
+
+  .parent-ai-modal {
+    height: 94vh;
+    max-height: none;
+    border-radius: 12px;
+  }
+
+  .parent-ai-tabs {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+
+  .parent-ai-body {
+    padding: 12px;
+  }
+}

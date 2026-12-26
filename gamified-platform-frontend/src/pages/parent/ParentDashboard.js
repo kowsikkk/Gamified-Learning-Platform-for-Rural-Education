@@ -3,12 +3,15 @@ import { getChildren, getChild, getChildProgress, getChildXp, getChildBadges, ge
 import { getParentAnalytics } from '../../services/analyticsService';
 import { getLevel, getLevelProgress } from '../../utils/helpers';
 import { useTranslation } from '../../utils/i18n';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
+import { getFriendlyErrorMessage } from '../../utils/errorMessages';
 import AvatarDisplay from '../../components/AvatarDisplay';
 import ParentAIHistoryModal from '../../components/ParentAIHistoryModal';
 import './Parent.css';
 
 const ParentDashboard = () => {
   const { t } = useTranslation();
+  const { isReady, isOnline } = useBackendReadiness();
   const [children, setChildren] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [child, setChild] = useState(null);
@@ -40,13 +43,19 @@ const ParentDashboard = () => {
       setAnalytics(a.data.data || null);
       setMastery(m.data?.data || []);
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to load child learning data.');
+      setError(getFriendlyErrorMessage(err, 'Failed to load child learning data.'));
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    if (!isOnline || !isReady) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
     getChildren()
       .then(res => {
         const list = res.data?.data || [];
@@ -59,10 +68,10 @@ const ParentDashboard = () => {
         }
       })
       .catch(err => {
-        setError(err.response?.data?.message || 'Failed to load linked children.');
+        setError(getFriendlyErrorMessage(err, 'Failed to load linked children.'));
         setLoading(false);
       });
-  }, [loadChildData]);
+  }, [loadChildData, isOnline, isReady]);
 
   const handleSelectChild = (id) => {
     const numericId = Number(id);
@@ -72,6 +81,16 @@ const ParentDashboard = () => {
 
   if (loading) return <div className="loading">{t('loading')}</div>;
   if (error) return <div className="page"><div className="alert alert-error">{error}</div></div>;
+  if (!child && (!isOnline || !isReady)) return (
+    <div className="page">
+      <div className="card" style={{ textAlign: 'center', padding: 36 }}>
+        <h3>{isOnline ? t('backendStartingTitle') : t('offlineMode')}</h3>
+        <p style={{ color: 'var(--text-secondary)', margin: 0 }}>
+          {t('serverWakingDisabledHint')}
+        </p>
+      </div>
+    </div>
+  );
   if (!child) return (
     <div className="page">
       <div className="card" style={{ textAlign: 'center', padding: 40 }}>
@@ -236,7 +255,7 @@ const ParentDashboard = () => {
       {weeklyProgress.length > 0 && (
         <div className="card" style={{ marginBottom: 20 }}>
           <h3>📅 Last 7 Days Activity</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 8, textAlign: 'center' }}>
+          <div className="parent-weekly-grid">
             {weeklyProgress.map(d => (
               <div key={d.date || d.day} style={{ padding: '10px 6px', background: 'var(--bg-surface)', borderRadius: 8, border: '1px solid var(--border)' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)' }}>{d.day}</div>

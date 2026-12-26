@@ -175,3 +175,27 @@
   border-radius: 10px;
   padding: 14px 18px;
 }
+
+@media (max-width: 600px) {
+  .ai-story-overlay {
+    padding: 8px;
+  }
+
+  .ai-story-modal {
+    height: 94vh;
+    max-height: none;
+    border-radius: 12px;
+  }
+
+  .ai-story-body {
+    padding: 12px;
+  }
+
+  .story-main-card {
+    padding: 16px;
+  }
+
+  .story-title {
+    font-size: 1.2rem;
+  }
+}

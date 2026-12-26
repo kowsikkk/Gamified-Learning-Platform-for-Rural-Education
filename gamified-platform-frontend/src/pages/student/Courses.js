@@ -4,14 +4,17 @@ import { getCourses, getProgress, getCertificate } from '../../services/studentS
 import { offlineStorage } from '../../utils/offlineStorage';
 import { audioEngine } from '../../utils/audioEngine';
 import { useTranslation } from '../../utils/i18n';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
 import SearchAndFilterBar from '../../components/SearchAndFilterBar';
 import CertificateModal from '../../components/CertificateModal';
 import './Student.css';
 
 const Courses = () => {
   const { t } = useTranslation();
+  const { isReady, isOnline } = useBackendReadiness();
   const [courses, setCourses] = useState([]);
   const [progress, setProgress] = useState([]);
+  const [isCachedView, setIsCachedView] = useState(false);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [difficulty, setDifficulty] = useState('');
@@ -21,22 +24,38 @@ const Courses = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const loadCached = async () => {
+      const [cached, cachedProg] = await Promise.all([
+        offlineStorage.getCachedCourses(),
+        offlineStorage.getCachedProgress()
+      ]);
+      if (cached && cached.length > 0) {
+        setCourses(cached);
+        setIsCachedView(true);
+      }
+      if (cachedProg && cachedProg.length > 0) {
+        setProgress(cachedProg);
+      }
+    };
+
+    if (!isOnline || !isReady) {
+      loadCached().finally(() => setLoading(false));
+      return;
+    }
+
     Promise.all([getCourses(), getProgress()])
       .then(([cRes, pRes]) => {
         const cList = cRes.data.data || [];
+        const pList = pRes.data.data || [];
         setCourses(cList);
-        setProgress(pRes.data.data || []);
+        setProgress(pList);
+        setIsCachedView(false);
         offlineStorage.cacheCourses(cList);
+        offlineStorage.cacheProgress(pList);
       })
-      .catch(async () => {
-        // Offline Fallback
-        const cached = await offlineStorage.getCachedCourses();
-        if (cached && cached.length > 0) {
-          setCourses(cached);
-        }
-      })
+      .catch(loadCached)
       .finally(() => setLoading(false));
-  }, []);
+  }, [isOnline, isReady]);
 
   const handleOpenCertificate = async (e, courseId) => {
     e.stopPropagation();
@@ -73,8 +92,13 @@ const Courses = () => {
 
   return (
     <div className="page">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1>📚 {t('courses')}</h1>
+      {isCachedView && (
+        <div className="cached-data-pill" role="status">
+          💾 {t('cachedDataNotice')}
+        </div>
+      )}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
+        <h1 style={{ marginBottom: 0 }}>📚 {t('courses')}</h1>
       </div>
 
       <SearchAndFilterBar

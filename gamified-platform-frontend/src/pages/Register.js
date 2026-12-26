@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { registerStudent } from '../services/authService';
+import { useBackendReadiness } from '../context/BackendReadinessContext';
+import { useTranslation } from '../utils/i18n';
+import { getFriendlyErrorMessage } from '../utils/errorMessages';
 import './Auth.css';
 
 const Register = () => {
+  const { t } = useTranslation();
+  const { isOnline, isBackendBusy } = useBackendReadiness();
   const [form, setForm] = useState({
     name: '', email: '', password: '', school: '', studentClass: '', village: '',
     parentName: '', parentEmail: '', parentMobile: '', parentRelationship: 'Father'
@@ -17,6 +22,7 @@ const Register = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || !isOnline || isBackendBusy) return;
     setError(''); setSuccess('');
     setLoading(true);
     try {
@@ -24,11 +30,13 @@ const Register = () => {
       setSuccess('Registration successful! Parent credentials sent via email. Redirecting...');
       setTimeout(() => navigate('/login'), 2500);
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed.');
+      setError(getFriendlyErrorMessage(err, 'Registration failed. Please check your details and try again.'));
     } finally {
       setLoading(false);
     }
   };
+
+  const submitDisabled = loading || !isOnline || isBackendBusy;
 
   return (
     <div className="auth-page">
@@ -94,9 +102,12 @@ const Register = () => {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary" style={{width:'100%',marginTop:8}} disabled={loading}>
-            {loading ? 'Registering...' : 'Register'}
+          <button type="submit" className="btn btn-primary" style={{width:'100%',marginTop:8}} disabled={submitDisabled}>
+            {loading ? 'Registering...' : isBackendBusy ? t('backendStartingTitle') : !isOnline ? t('offlineMode') : 'Register'}
           </button>
+          {isBackendBusy && (
+            <p className="auth-helper-note">{t('serverWakingDisabledHint')}</p>
+          )}
         </form>
         <p className="auth-footer">Already have an account? <Link to="/login">Login</Link></p>
       </div>

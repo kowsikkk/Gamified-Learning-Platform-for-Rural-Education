@@ -72,7 +72,7 @@ const CreateLesson = () => {
 
           <div className="form-group">
             <label>🎮 Game Template *</label>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 4 }}>
+            <div className="game-template-grid">
               {GAME_TYPES.map(g => (
                 <div key={g.value}
                   onClick={() => setForm({ ...form, gameType: g.value })}

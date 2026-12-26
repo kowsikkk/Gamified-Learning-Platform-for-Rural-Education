@@ -1,9 +1,14 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api from '../services/api';
+import { useBackendReadiness } from '../context/BackendReadinessContext';
+import { useTranslation } from '../utils/i18n';
+import { getFriendlyErrorMessage } from '../utils/errorMessages';
 import './Auth.css';
 
 const ActivateParent = () => {
+  const { t } = useTranslation();
+  const { isOnline, isBackendBusy } = useBackendReadiness();
   const [params] = useSearchParams();
   const mode = params.get('mode') === 'link' ? 'link' : 'activate';
   const initialToken = params.get('token') || '';
@@ -16,6 +21,7 @@ const ActivateParent = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || !isOnline || isBackendBusy) return;
     setStatus({ type: '', message: '' });
     if (!token.trim()) {
       setStatus({ type: 'error', message: 'Verification token is required.' });
@@ -43,11 +49,13 @@ const ActivateParent = () => {
         setStatus({ type: 'success', message: res.data?.data?.message || 'Parent account activated! You can now log in.' });
       }
     } catch (err) {
-      setStatus({ type: 'error', message: err.response?.data?.message || 'Verification failed. The token may be invalid or expired.' });
+      setStatus({ type: 'error', message: getFriendlyErrorMessage(err, 'Verification failed. The token may be invalid or expired.') });
     } finally {
       setLoading(false);
     }
   };
+
+  const submitDisabled = loading || !isOnline || isBackendBusy;
 
   return (
     <div className="auth-page">
@@ -83,9 +91,12 @@ const ActivateParent = () => {
             </>
           )}
 
-          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
-            {loading ? 'Processing...' : mode === 'link' ? 'Confirm Child Link' : 'Activate Account'}
+          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitDisabled}>
+            {loading ? 'Processing...' : isBackendBusy ? t('backendStartingTitle') : !isOnline ? t('offlineMode') : mode === 'link' ? 'Confirm Child Link' : 'Activate Account'}
           </button>
+          {isBackendBusy && (
+            <p className="auth-helper-note">{t('serverWakingDisabledHint')}</p>
+          )}
         </form>
 
         <p className="auth-footer">

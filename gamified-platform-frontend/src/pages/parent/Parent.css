@@ -44,3 +44,42 @@
 
 .child-info h2 { margin-bottom: 6px; }
 .child-info span { color: var(--text-secondary); font-size: 0.88rem; }
+
+.parent-weekly-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  text-align: center;
+}
+
+@media (max-width: 768px) {
+  .parent-weekly-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .parent-banner {
+    padding: 18px 16px;
+    margin-bottom: 16px;
+  }
+
+  .parent-banner h1 {
+    font-size: 1.25rem;
+  }
+
+  .child-profile {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .child-profile .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .parent-weekly-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

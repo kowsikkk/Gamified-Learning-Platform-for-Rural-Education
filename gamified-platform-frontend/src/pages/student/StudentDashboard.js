@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { getProfile, getBadges, getProgress } from '../../services/studentService';
 import { useAuth } from '../../context/AuthContext';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
 import { getLevel, getLevelProgress } from '../../utils/helpers';
 import { offlineStorage } from '../../utils/offlineStorage';
 import { useTranslation } from '../../utils/i18n';
@@ -14,16 +15,38 @@ import './Student.css';
 
 const StudentDashboard = () => {
   const { updateUser } = useAuth();
+  const { isReady, isOnline } = useBackendReadiness();
   const { t } = useTranslation();
   const [profile, setProfile] = useState(null);
   const [badges, setBadges] = useState([]);
   const [progress, setProgress] = useState([]);
   const [downloadedCount, setDownloadedCount] = useState(0);
+  const [isCachedView, setIsCachedView] = useState(false);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
 
+  const loadCachedFallback = useCallback(async () => {
+    const [cached, cachedProg] = await Promise.all([
+      offlineStorage.getCachedProfile(localStorage.getItem('userEmail') || ''),
+      offlineStorage.getCachedProgress()
+    ]);
+    if (cached) {
+      setProfile(cached);
+      updateUser(cached);
+      setIsCachedView(true);
+    }
+    if (cachedProg && cachedProg.length > 0) {
+      setProgress(cachedProg);
+    }
+  }, [updateUser]);
+
   const loadDashboardData = useCallback(() => {
     offlineStorage.getDownloadedLessons().then(l => setDownloadedCount(l.length));
+
+    if (!isOnline || !isReady) {
+      loadCachedFallback().finally(() => setLoading(false));
+      return;
+    }
 
     Promise.all([getProfile(), getBadges(), getProgress()])
       .then(([p, b, pr]) => {
@@ -33,25 +56,15 @@ const StudentDashboard = () => {
         updateUser(prof);
         setBadges(b.data.data || []);
         setProgress(progList);
+        setIsCachedView(false);
         offlineStorage.cacheProfile(prof);
         offlineStorage.cacheProgress(progList);
       })
       .catch(async () => {
-        // Offline Fallback: Load from local IndexedDB cache
-        const [cached, cachedProg] = await Promise.all([
-          offlineStorage.getCachedProfile(localStorage.getItem('userEmail') || ''),
-          offlineStorage.getCachedProgress()
-        ]);
-        if (cached) {
-          setProfile(cached);
-          updateUser(cached);
-        }
-        if (cachedProg && cachedProg.length > 0) {
-          setProgress(cachedProg);
-        }
+        await loadCachedFallback();
       })
       .finally(() => setLoading(false));
-  }, [updateUser]);
+  }, [updateUser, isOnline, isReady, loadCachedFallback]);
 
   useEffect(() => {
     loadDashboardData();
@@ -77,7 +90,20 @@ const StudentDashboard = () => {
   }, [location.key, loadDashboardData]);
 
   if (loading) return <div className="loading">{t('loading')}</div>;
-  if (!profile) return <div className="loading">Failed to load profile. Please check connection.</div>;
+  if (!profile) return (
+    <div className="page">
+      <div className="card" style={{ textAlign: 'center', padding: 32 }}>
+        <h3>{isOnline ? t('backendStartingTitle') : t('offlineMode')}</h3>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>
+          {t('cachedDataNotice')}
+        </p>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <Link to="/student/courses" className="btn btn-primary">{t('viewAllCourses')}</Link>
+          <Link to="/student/history" className="btn btn-outline">{t('learningTimeline')}</Link>
+        </div>
+      </div>
+    </div>
+  );
 
   const level = getLevel(profile.xp);
   const lvlProgress = getLevelProgress(profile.xp);
@@ -85,6 +111,11 @@ const StudentDashboard = () => {
 
   return (
     <div className="page">
+      {isCachedView && (
+        <div className="cached-data-pill" role="status">
+          💾 {t('cachedDataNotice')}
+        </div>
+      )}
       {/* Welcome Banner with Avatar */}
       <div className="welcome-banner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
@@ -176,9 +207,9 @@ const StudentDashboard = () => {
 
       {/* Action shortcuts */}
       <div className="card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div className="section-action-header">
           <h3 style={{ margin: 0 }}>{t('continueLearning')}</h3>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div className="section-action-btns">
             <Link to="/student/history" className="btn btn-outline" style={{ padding: '7px 16px', fontSize: '0.85rem' }}>
               📜 {t('learningTimeline')}
             </Link>

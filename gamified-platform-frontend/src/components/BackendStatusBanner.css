@@ -1,0 +1,164 @@
+.backend-status-banner {
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  border-bottom: 1px solid var(--border);
+  z-index: 1050;
+  position: relative;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.bsb-waking {
+  background: linear-gradient(90deg, #1a2d4a, #213a61);
+  color: #e2e8f0;
+  border-bottom-color: rgba(74, 144, 217, 0.45);
+}
+
+.bsb-db-init {
+  background: linear-gradient(90deg, #1e3a5f, #1d4ed8);
+  color: #f8fafc;
+  border-bottom-color: rgba(56, 189, 248, 0.5);
+}
+
+.bsb-unavailable {
+  background: linear-gradient(90deg, #7f1d1d, #991b1b);
+  color: #fef2f2;
+  border-bottom-color: rgba(248, 113, 113, 0.5);
+}
+
+:root[data-theme='sunshine'] .bsb-waking {
+  background: linear-gradient(90deg, #dbeafe, #e0f2fe);
+  color: #0f172a;
+  border-bottom-color: #93c5fd;
+}
+
+:root[data-theme='sunshine'] .bsb-db-init {
+  background: linear-gradient(90deg, #cffafe, #dbeafe);
+  color: #0c4a6e;
+  border-bottom-color: #7dd3fc;
+}
+
+:root[data-theme='sunshine'] .bsb-unavailable {
+  background: linear-gradient(90deg, #fee2e2, #fecaca);
+  color: #7f1d1d;
+  border-bottom-color: #f87171;
+}
+
+.bsb-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bsb-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.bsb-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #38bdf8;
+  border-radius: 50%;
+  flex-shrink: 0;
+  animation: bsbSpin 0.85s linear infinite;
+}
+
+:root[data-theme='sunshine'] .bsb-spinner {
+  border-color: rgba(15, 23, 42, 0.2);
+  border-top-color: #1d4ed8;
+}
+
+.bsb-icon {
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.bsb-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.bsb-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.bsb-sub {
+  font-size: 0.8rem;
+  opacity: 0.92;
+}
+
+.bsb-retry-btn {
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  color: inherit;
+  padding: 8px 14px;
+  min-height: 36px;
+  border-radius: var(--radius-md, 8px);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease;
+}
+
+.bsb-retry-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.bsb-retry-btn:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+@keyframes bsbSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bsb-spinner {
+    animation: none;
+    border-top-color: currentColor;
+  }
+}
+
+@media (max-width: 600px) {
+  .backend-status-banner {
+    padding: 10px 12px;
+    font-size: 0.82rem;
+  }
+
+  .bsb-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .bsb-lead {
+    flex: none;
+    width: 100%;
+  }
+
+  .bsb-retry-btn {
+    width: 100%;
+    text-align: center;
+  }
+}

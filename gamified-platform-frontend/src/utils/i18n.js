@@ -5,6 +5,7 @@ export const translations = {
   en: {
     // Navigation & Common
     appName: "EduQuest",
+    appTitle: "Gamified Learning Platform for Rural Education",
     dashboard: "Dashboard",
     courses: "Courses",
     leaderboard: "Leaderboard",
@@ -40,6 +41,16 @@ export const translations = {
     downloading: "Downloading...",
     removeDownload: "Remove Download",
     cachedLessons: "Cached Lessons for Offline",
+    cachedDataNotice: "Showing saved offline data until the server is ready.",
+    serverWakingDisabledHint: "Server is waking up. Please wait before submitting.",
+
+    // Backend Wake-up & Readiness Banner
+    backendStartingTitle: "Starting server. Please wait...",
+    backendWakingSub: "Waking up the backend service (attempt {attempt}). You can browse freely while it starts.",
+    backendDbConnecting: "Server is running. Connecting to the database...",
+    backendAttemptLabel: "Checking database readiness (attempt {attempt}).",
+    backendUnavailableTitle: "Backend temporarily unavailable. Please try again.",
+    retryConnection: "Retry Connection",
 
     // Student Dashboard
     welcomeBack: "Welcome back",
@@ -150,6 +161,7 @@ export const translations = {
   ta: {
     // Navigation & Common
     appName: "எஜுகுவெஸ்ட்",
+    appTitle: "கிராமப்புற கல்விக்கான விளையாட்டு வழி கற்றல் தளம்",
     dashboard: "முகப்புப்பலகை",
     courses: "பாடங்கள்",
     leaderboard: "தரவரிசை",
@@ -185,6 +197,16 @@ export const translations = {
     downloading: "பதிவிறக்குகிறது...",
     removeDownload: "பதிவிறக்கத்தை நீக்கு",
     cachedLessons: "சேமிக்கப்பட்ட பாடங்கள்",
+    cachedDataNotice: "சேவையகம் தயாராகும் வரை சேமிக்கப்பட்ட ஆஃப்லைன் தரவு காட்டப்படுகிறது.",
+    serverWakingDisabledHint: "சேவையகம் தொடங்குகிறது. சமர்ப்பிக்கும் முன் சிறிது காத்திருக்கவும்.",
+
+    // Backend Wake-up & Readiness Banner
+    backendStartingTitle: "சேவையகம் தொடங்கப்படுகிறது. தயவுசெய்து காத்திருக்கவும்...",
+    backendWakingSub: "பின்னணி சேவை எழுப்பப்படுகிறது (முயற்சி {attempt}). அது தொடங்கும் வரை நீங்கள் சுதந்திரமாக உலாவலாம்.",
+    backendDbConnecting: "சேவையகம் இயங்குகிறது. தரவுத்தளத்துடன் இணைகிறது...",
+    backendAttemptLabel: "தரவுத்தள தயார்நிலை சரிபார்க்கப்படுகிறது (முயற்சி {attempt}).",
+    backendUnavailableTitle: "சேவையகம் தற்காலிகமாக கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    retryConnection: "மீண்டும் இணைக்க முயற்சி செய்",
 
     // Student Dashboard
     welcomeBack: "மீண்டும் வருக",

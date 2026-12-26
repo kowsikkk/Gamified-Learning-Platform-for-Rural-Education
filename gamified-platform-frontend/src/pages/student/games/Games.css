@@ -540,3 +540,64 @@
 
 @keyframes toastIn  { from { opacity: 0; transform: translateX(-50%) translateY(-20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
 @keyframes toastOut { from { opacity: 1; } to { opacity: 0; } }
+
+@media (max-width: 600px) {
+  .game-header {
+    padding: 14px 14px;
+  }
+
+  .game-title {
+    font-size: 1.05rem;
+  }
+
+  .game-question {
+    padding: 18px 14px;
+    font-size: 1rem;
+  }
+
+  .balloon-arena {
+    gap: 14px;
+    padding: 12px 0 20px;
+  }
+
+  .balloon-body {
+    width: 96px;
+    height: 114px;
+    font-size: 0.8rem;
+    padding: 8px;
+  }
+
+  .letter-slot {
+    width: 40px;
+    height: 46px;
+    font-size: 1.15rem;
+  }
+
+  .letter-tile {
+    width: 44px;
+    height: 50px;
+    font-size: 1.25rem;
+  }
+
+  .feedback-toast {
+    max-width: calc(100vw - 24px);
+    padding: 10px 18px;
+    font-size: 0.9rem;
+    text-align: center;
+  }
+
+  .result-title {
+    font-size: 1.4rem;
+  }
+
+  .result-score {
+    font-size: 2.3rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .treasure-options,
+  .adventure-options {
+    grid-template-columns: 1fr;
+  }
+}

@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { getGameStats, getLearningHistory } from '../../services/studentService';
 import { audioEngine } from '../../utils/audioEngine';
 import { useTranslation } from '../../utils/i18n';
+import { useBackendReadiness } from '../../context/BackendReadinessContext';
 import './Student.css';
 
 const LearningHistoryPage = () => {
   const { t } = useTranslation();
+  const { isReady, isOnline } = useBackendReadiness();
   const [stats, setStats] = useState(null);
   const [timeline, setTimeline] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -14,6 +16,10 @@ const LearningHistoryPage = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!isOnline || !isReady) {
+      setLoading(false);
+      return;
+    }
     Promise.all([getGameStats(), getLearningHistory()])
       .then(([sRes, tRes]) => {
         setStats(sRes.data.data);
@@ -21,7 +27,7 @@ const LearningHistoryPage = () => {
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  }, [isOnline, isReady]);
 
   if (loading) return <div className="loading">{t('loading')}</div>;
 
@@ -58,7 +64,7 @@ const LearningHistoryPage = () => {
       )}
 
       {/* View Switcher */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
+      <div className="section-action-btns" style={{ marginBottom: 18 }}>
         <button
           className={`btn ${activeView === 'timeline' ? 'btn-primary' : 'btn-outline'}`}
           onClick={() => { audioEngine.playClick(); setActiveView('timeline'); }}

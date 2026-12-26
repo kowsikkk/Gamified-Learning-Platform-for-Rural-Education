@@ -47,6 +47,7 @@ const AdminReports = () => {
                   {villageData.length === 0 ? (
                     <p style={{ color: 'var(--text-muted)' }}>No village data available. Students need a village set in their profile.</p>
                   ) : (
+                    <div style={{ overflowX: 'auto' }}>
                     <table>
                       <thead>
                         <tr><th>Village</th><th>Students</th><th>Avg XP</th><th>Avg Score</th><th>Distribution</th></tr>
@@ -71,6 +72,7 @@ const AdminReports = () => {
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   )}
                 </div>
               )}

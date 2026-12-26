@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { login as loginApi } from '../services/authService';
 import { useAuth } from '../context/AuthContext';
+import { useBackendReadiness } from '../context/BackendReadinessContext';
 import { useTranslation } from '../utils/i18n';
+import { getFriendlyErrorMessage } from '../utils/errorMessages';
 import './Auth.css';
 
 const Login = () => {
   const { t } = useTranslation();
+  const { isReady, isBackendBusy, isOnline } = useBackendReadiness();
   const location = useLocation();
   const expired = new URLSearchParams(location.search).get('expired') === '1';
 
@@ -18,6 +21,7 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || !isOnline || isBackendBusy) return;
     setError('');
     setLoading(true);
     try {
@@ -33,11 +37,13 @@ const Login = () => {
       };
       navigate(routes[role] || '/login');
     } catch (err) {
-      setError(err.response?.data?.message || 'Login failed. Check credentials and network connection.');
+      setError(getFriendlyErrorMessage(err, 'Login failed. Please check your credentials and try again.', { isLoginRequest: true }));
     } finally {
       setLoading(false);
     }
   };
+
+  const submitDisabled = loading || !isOnline || isBackendBusy;
 
   return (
     <div className="auth-page">
@@ -68,12 +74,21 @@ const Login = () => {
             <input id="login-password" type="password" placeholder="Enter password" value={form.password}
               onChange={e => setForm({ ...form, password: e.target.value })} required autoComplete="current-password" />
           </div>
-          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
-            {loading ? t('loading') : 'Login'}
+          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitDisabled}>
+            {loading ? t('loading') : isBackendBusy ? t('backendStartingTitle') : !isOnline ? t('offlineMode') : 'Login'}
           </button>
+          {isBackendBusy && (
+            <p className="auth-helper-note">{t('serverWakingDisabledHint')}</p>
+          )}
+          {!isReady && !isBackendBusy && isOnline && (
+            <p className="auth-helper-note">{t('loading')}</p>
+          )}
         </form>
         <p className="auth-footer">
           New student? <Link to="/register">Register here</Link>
+        </p>
+        <p className="auth-footer" style={{ marginTop: 8 }}>
+          <Link to="/verify-certificate">Verify Certificate</Link>
         </p>
       </div>
     </div>

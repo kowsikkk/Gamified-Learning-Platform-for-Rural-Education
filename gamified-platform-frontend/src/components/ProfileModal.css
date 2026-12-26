@@ -84,6 +84,7 @@
 /* ── Tabs ── */
 .pm-tabs {
   display: flex;
+  flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   background: var(--bg-surface);
 }
@@ -210,3 +211,31 @@
 .pm-status.done    { background: var(--green-dim); color: var(--green); }
 .pm-status.pending { background: var(--amber-dim); color: var(--amber); }
 .pm-score { color: var(--accent); font-weight: 600; font-size: 0.82rem; }
+
+@media (max-width: 600px) {
+  .pm-tabs {
+    overflow-x: auto;
+    min-height: 44px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .pm-tab {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    min-height: 42px;
+  }
+
+  .pm-body {
+    padding: 14px;
+  }
+
+  .pm-info-row {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .pm-info-label {
+    width: auto;
+    min-width: 80px;
+  }
+}
