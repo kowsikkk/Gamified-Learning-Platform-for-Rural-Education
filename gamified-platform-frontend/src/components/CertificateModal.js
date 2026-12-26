@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { downloadCertificatePdf } from '../services/studentService';
+import { API_BASE_URL } from '../utils/apiConfig';
 import { useTranslation } from '../utils/i18n';
 import './CertificateModal.css';
 
@@ -12,8 +13,7 @@ const CertificateModal = ({ certificate, isOpen, onClose }) => {
 
   const verifyCode = certificate.verificationCode || certificate.certificateNumber;
   const verifyUrl = `${window.location.origin}/verify-certificate/${verifyCode}`;
-  const baseUrl = process.env.REACT_APP_API_BASE_URL || '';
-  const qrSrc = `${baseUrl}/api/public/verify-certificate/${encodeURIComponent(verifyCode)}/qr`;
+  const qrSrc = `${API_BASE_URL}/api/public/verify-certificate/${encodeURIComponent(verifyCode)}/qr`;
 
   const handleDownload = async () => {
     try {

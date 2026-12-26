@@ -1,9 +1,10 @@
 import axios from 'axios';
 import { classifyApiError, ERROR_TYPES } from '../utils/errorMessages';
+import { API_BASE_URL } from '../utils/apiConfig';
 
 // Use explicit env var when configured; otherwise use same-origin relative URLs
 // (works seamlessly with CRA dev proxy AND Nginx reverse proxy in Docker).
-const BASE_URL = process.env.REACT_APP_API_BASE_URL || '';
+const BASE_URL = API_BASE_URL;
 
 // Timeout set to 90s to accommodate Render Free cold starts without auto-retrying non-idempotent requests.
 const api = axios.create({

@@ -4,6 +4,7 @@ import {
   READINESS_STATUS,
   computeRetryDelay
 } from './backendReadiness';
+import { getApiBaseUrl, normalizeApiBaseUrl } from './apiConfig';
 
 const jsonResponse = (body, status = 200) => ({
   ok: status >= 200 && status < 300,
@@ -253,5 +254,176 @@ describe('BackendReadinessManager', () => {
     const state = await mgr.startWarmup();
     expect(state.status).toBe(READINESS_STATUS.OFFLINE);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  test('resolves REACT_APP_API_BASE_URL directly without injecting mocked getBaseUrl', async () => {
+    const prevEnv = process.env.REACT_APP_API_BASE_URL;
+    process.env.REACT_APP_API_BASE_URL = '  https://eduquest-backend-86if.onrender.com///  ';
+    try {
+      expect(getApiBaseUrl()).toBe('https://eduquest-backend-86if.onrender.com');
+      expect(normalizeApiBaseUrl('  https://example.com/api/ ')).toBe('https://example.com/api');
+
+      const requestedUrls = [];
+      const fetchImpl = jest.fn(async (url) => {
+        requestedUrls.push(url);
+        if (url.endsWith('/api/public/health')) {
+          return jsonResponse({ status: 'UP' }, 200);
+        }
+        return jsonResponse({ status: 'UP', service: 'EduQuest', database: 'UP' }, 200);
+      });
+
+      const mgr = new BackendReadinessManager({
+        fetchImpl,
+        isOnline: () => true
+      });
+
+      const finalState = await mgr.startWarmup();
+      expect(finalState.status).toBe(READINESS_STATUS.READY);
+      expect(requestedUrls).toEqual([
+        'https://eduquest-backend-86if.onrender.com/api/public/health',
+        'https://eduquest-backend-86if.onrender.com/api/public/health/ready'
+      ]);
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.REACT_APP_API_BASE_URL;
+      } else {
+        process.env.REACT_APP_API_BASE_URL = prevEnv;
+      }
+    }
+  });
+
+  test('uses same-origin relative URLs when REACT_APP_API_BASE_URL is unset', async () => {
+    const prevEnv = process.env.REACT_APP_API_BASE_URL;
+    delete process.env.REACT_APP_API_BASE_URL;
+    try {
+      expect(getApiBaseUrl()).toBe('');
+
+      const requestedUrls = [];
+      const fetchImpl = jest.fn(async (url) => {
+        requestedUrls.push(url);
+        if (url === '/api/public/health') {
+          return jsonResponse({ status: 'UP' }, 200);
+        }
+        return jsonResponse({ status: 'UP', service: 'EduQuest', database: 'UP' }, 200);
+      });
+
+      const mgr = new BackendReadinessManager({
+        fetchImpl,
+        isOnline: () => true
+      });
+
+      const finalState = await mgr.startWarmup();
+      expect(finalState.status).toBe(READINESS_STATUS.READY);
+      expect(requestedUrls).toEqual(['/api/public/health', '/api/public/health/ready']);
+    } finally {
+      if (prevEnv === undefined) {
+        delete process.env.REACT_APP_API_BASE_URL;
+      } else {
+        process.env.REACT_APP_API_BASE_URL = prevEnv;
+      }
+    }
+  });
+
+  test('does not count HTTP 200 HTML response as ready and transitions to unavailable at deadline', async () => {
+    let clock = 0;
+    const fetchImpl = jest.fn(async () =>
+      htmlResponse('<!doctype html><html lang="en"><head></head><body><div id="root"></div></body></html>', 200)
+    );
+
+    const mgr = new BackendReadinessManager({
+      fetchImpl,
+      config: { PROBE_TIMEOUT_MS: 14999, MAX_STARTUP_WAIT_MS: 10000 },
+      now: () => clock,
+      setTimer: (fn, ms) => {
+        if (ms === 14999) return 999;
+        clock += ms;
+        Promise.resolve().then(fn);
+        return 1;
+      },
+      clearTimer: () => {},
+      isOnline: () => true
+    });
+
+    const finalState = await mgr.startWarmup();
+    expect(finalState.status).toBe(READINESS_STATUS.UNAVAILABLE);
+    expect(finalState.lastError).toBe('INVALID_NON_JSON_RESPONSE');
+    expect(finalState.lastReadyAt).toBeNull();
+  });
+
+  test('prevents stale cancelled run from overlapping a new run after immediate retryNow/remount', async () => {
+    const abortRejectors = [];
+    const seenUrls = [];
+    let callCount = 0;
+
+    const fetchImpl = jest.fn((url, opts) => {
+      callCount += 1;
+      const myCall = callCount;
+      seenUrls.push({ myCall, url });
+      if (myCall === 1) {
+        return new Promise((_resolve, reject) => {
+          opts.signal.addEventListener('abort', () => {
+            abortRejectors.push(() => reject(new Error('Aborted')));
+          });
+        });
+      }
+      if (url.endsWith('/api/public/health')) {
+        return Promise.resolve(jsonResponse({ status: 'UP' }, 200));
+      }
+      return Promise.resolve(jsonResponse({ status: 'UP', service: 'EduQuest', database: 'UP' }, 200));
+    });
+
+    const mgr = new BackendReadinessManager({
+      fetchImpl,
+      getBaseUrl: () => 'https://eduquest-backend-86if.onrender.com',
+      isOnline: () => true
+    });
+
+    const firstPromise = mgr.startWarmup();
+    const secondPromise = mgr.retryNow();
+
+    // Flush the abort rejection from the first cancelled run AFTER the second run started.
+    abortRejectors.forEach((fn) => fn());
+
+    const [firstResult, secondResult] = await Promise.all([firstPromise, secondPromise]);
+    expect(secondResult.status).toBe(READINESS_STATUS.READY);
+    // The stale cancelled run exited immediately while the second run was waking, without overlapping retries.
+    expect([READINESS_STATUS.WAKING, READINESS_STATUS.DATABASE_INITIALIZING, READINESS_STATUS.READY]).toContain(firstResult.status);
+    // Only 1 cancelled liveness call + 1 new liveness call + 1 readiness call (no duplicate loop).
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  test('resolves pending retry wait promise immediately when cancelled', async () => {
+    const cleared = [];
+    let attempt = 0;
+    let notifyWaitScheduled;
+    const waitScheduled = new Promise((resolve) => {
+      notifyWaitScheduled = resolve;
+    });
+
+    const fetchImpl = jest.fn(async () => {
+      attempt += 1;
+      return jsonResponse({ error: 'Starting' }, 502);
+    });
+
+    const mgr = new BackendReadinessManager({
+      fetchImpl,
+      config: { PROBE_TIMEOUT_MS: 14999, INITIAL_RETRY_DELAY_MS: 60000 },
+      setTimer: (_fn, ms) => {
+        if (ms === 14999) return 10;
+        notifyWaitScheduled();
+        return 77;
+      },
+      clearTimer: (id) => cleared.push(id),
+      getBaseUrl: () => '',
+      isOnline: () => true
+    });
+
+    const warmupPromise = mgr.startWarmup();
+    await waitScheduled;
+    expect(attempt).toBe(1);
+
+    mgr.cancel();
+    await warmupPromise; // Must resolve promptly without hanging
+    expect(cleared).toContain(77);
   });
 });

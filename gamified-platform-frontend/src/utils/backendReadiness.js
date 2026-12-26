@@ -1,6 +1,8 @@
 // Production-safe backend wake-up and database readiness manager for EduQuest.
 // Uses a separate unauthenticated fetch client (no JWT headers, no custom headers, no-store).
 
+import { getApiBaseUrl } from './apiConfig';
+
 export const READINESS_CONFIG = {
   INITIAL_RETRY_DELAY_MS: 3000,
   BACKOFF_MULTIPLIER: 1.5,
@@ -25,10 +27,7 @@ export const computeRetryDelay = (attemptNumber, config = READINESS_CONFIG) => {
   return Math.min(config.MAX_RETRY_DELAY_MS, Math.round(raw));
 };
 
-const getBaseUrl = () => {
-  const raw = (typeof process !== 'undefined' && process.env?.REACT_APP_API_BASE_URL) || '';
-  return raw.replace(/\/+$/, '');
-};
+const getBaseUrl = getApiBaseUrl;
 
 const isJsonResponse = (response) => {
   const contentType = response?.headers?.get?.('content-type') || '';
@@ -95,7 +94,9 @@ export class BackendReadinessManager {
     this.inFlightPromise = null;
     this.activeAbortController = null;
     this.retryTimerId = null;
+    this.cancelWaitResolver = null;
     this.cancelled = false;
+    this.runId = 0;
     this.startupStartedAt = null;
     this.livenessConfirmed = false;
   }
@@ -197,11 +198,23 @@ export class BackendReadinessManager {
 
   _wait(delayMs) {
     return new Promise((resolve) => {
-      this.retryTimerId = this.setTimer(() => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
         this.retryTimerId = null;
+        if (this.cancelWaitResolver === finish) {
+          this.cancelWaitResolver = null;
+        }
         resolve();
-      }, delayMs);
+      };
+      this.cancelWaitResolver = finish;
+      this.retryTimerId = this.setTimer(finish, delayMs);
     });
+  }
+
+  _isRunCancelled(runId) {
+    return this.cancelled || runId !== this.runId;
   }
 
   startWarmup({ force = false } = {}) {
@@ -220,13 +233,15 @@ export class BackendReadinessManager {
     }
 
     this.cancelled = false;
+    this.runId += 1;
+    const runId = this.runId;
     this.livenessConfirmed = false;
     this.startupStartedAt = this.now();
 
     const run = async () => {
       let attempt = 0;
 
-      while (!this.cancelled) {
+      while (!this._isRunCancelled(runId)) {
         if (!this.isOnlineFn()) {
           this._emit({ status: READINESS_STATUS.OFFLINE, lastError: null });
           return this.getState();
@@ -239,13 +254,14 @@ export class BackendReadinessManager {
             : READINESS_STATUS.WAKING,
           attempt,
           phase: this.livenessConfirmed ? 'readiness' : 'liveness',
-          lastCheckedAt: this.now()
+          lastCheckedAt: this.now(),
+          ...(attempt === 1 ? { lastError: null } : {})
         });
 
         try {
           if (!this.livenessConfirmed) {
             await this._probeUrl('/api/public/health', isValidLivenessPayload);
-            if (this.cancelled) return this.getState();
+            if (this._isRunCancelled(runId)) return this.getState();
             this.livenessConfirmed = true;
             this._emit({
               status: READINESS_STATUS.DATABASE_INITIALIZING,
@@ -256,7 +272,7 @@ export class BackendReadinessManager {
           }
 
           await this._probeUrl('/api/public/health/ready', isValidReadinessPayload);
-          if (this.cancelled) return this.getState();
+          if (this._isRunCancelled(runId)) return this.getState();
 
           const readyAt = this.now();
           this._emit({
@@ -269,7 +285,7 @@ export class BackendReadinessManager {
           });
           return this.getState();
         } catch (err) {
-          if (this.cancelled) {
+          if (this._isRunCancelled(runId)) {
             return this.getState();
           }
 
@@ -380,9 +396,15 @@ export class BackendReadinessManager {
 
   cancel() {
     this.cancelled = true;
+    this.runId += 1;
     if (this.retryTimerId !== null) {
       this.clearTimer(this.retryTimerId);
       this.retryTimerId = null;
+    }
+    if (this.cancelWaitResolver) {
+      const resolveWait = this.cancelWaitResolver;
+      this.cancelWaitResolver = null;
+      resolveWait();
     }
     if (this.activeAbortController) {
       try {
