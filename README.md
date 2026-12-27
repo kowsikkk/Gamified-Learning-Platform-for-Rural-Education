@@ -14,6 +14,24 @@ An offline-first, bilingual (**English + Tamil**), AI-assisted gamified learning
 
 ---
 
+## Production URLs & Centralized CORS
+
+- **Production Frontend (Vercel):** `https://eduquest-kk.vercel.app`
+- **Production Backend (Render):** `https://eduquest-backend-86if.onrender.com`
+- **Frontend API Config:** `gamified-platform-frontend/src/utils/apiConfig.js` reads `process.env.REACT_APP_API_BASE_URL` directly so Create React App / webpack inlines the configured backend URL into production bundles.
+- **Centralized Backend CORS (`SecurityConfig.java`):**
+  - Default production origin: `https://eduquest-kk.vercel.app` (only default production origin).
+  - Local development origins preserved: `http://localhost:3000`, `http://localhost:3001`.
+  - Override via `APP_CORS_ALLOWED_ORIGINS` (comma-separated); whitespace and trailing slashes are normalized, duplicates are removed, and wildcard origins (e.g., `*` or `https://*.vercel.app`) are rejected.
+  - Untrusted browser origins (including the retired Vercel domain) are rejected with `403 Forbidden`.
+- **Generated Frontend Links (`APP_FRONTEND_URL`):** Defaults to `https://eduquest-kk.vercel.app` for parent account activation (`/activate-parent?token=...`), parent email/child-link verification (`/activate-parent?mode=link&token=...`), and certificate QR verification (`/verify-certificate/{code}`).
+- **Health & Root Endpoints:**
+  - `GET /api/public/health` — public liveness endpoint (`{"status":"UP"}`, `Cache-Control: no-store`).
+  - `GET /api/public/health/ready` — public database readiness endpoint (`200` when ready, `503` when DB unavailable).
+  - `GET /` — returns `404 Not Found` without weakening authorization on any protected route.
+
+---
+
 ## External Gemini AI Configuration
 
 External Gemini AI is **enabled by default** (`AI_EXTERNAL_ENABLED=true`) exclusively on the Spring Boot backend:

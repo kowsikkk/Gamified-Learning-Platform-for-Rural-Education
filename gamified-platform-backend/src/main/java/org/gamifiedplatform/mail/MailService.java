@@ -1,6 +1,7 @@
 package org.gamifiedplatform.mail;
 
 import lombok.extern.slf4j.Slf4j;
+import org.gamifiedplatform.config.SecurityConfig;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -31,7 +32,7 @@ public class MailService {
     private final ObjectProvider<JavaMailSender> mailSenderProvider;
     private final RestTemplate restTemplate;
 
-    @Value("${app.frontend-url:http://localhost:3000}")
+    @Value("${app.frontend-url:" + SecurityConfig.DEFAULT_PRODUCTION_FRONTEND_ORIGIN + "}")
     private String frontendUrl;
 
     @Value("${app.parent-token.expiry-hours:24}")
@@ -189,9 +190,9 @@ public class MailService {
         mailSender.send(message);
     }
 
-    private String buildFrontendUrl(String path) {
+    String buildFrontendUrl(String path) {
         String base = (frontendUrl == null || frontendUrl.isBlank())
-            ? "http://localhost:3000"
+            ? SecurityConfig.DEFAULT_PRODUCTION_FRONTEND_ORIGIN
             : frontendUrl.trim().replaceAll("/+$", "");
         return base + path;
     }

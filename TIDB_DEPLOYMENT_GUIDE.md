@@ -62,6 +62,8 @@ SPRING_SQL_INIT_MODE=always
 SPRING_JPA_OPEN_IN_VIEW=false
 ADMIN_BOOTSTRAP_EMAIL=<your-admin-email>
 ADMIN_BOOTSTRAP_PASSWORD=<strong-unique-password-min-8-chars>
+APP_FRONTEND_URL=https://eduquest-kk.vercel.app
+APP_CORS_ALLOWED_ORIGINS=https://eduquest-kk.vercel.app
 ```
 
 Deploy the Render backend **once** and wait for logs to confirm:
@@ -69,7 +71,10 @@ Deploy the Render backend **once** and wait for logs to confirm:
 2. Hibernate creates the 27 tables.
 3. `data.sql` completes without errors.
 4. `AdminBootstrapRunner` logs: `Initialized bootstrap administrator account for email: ...`
-5. `GET https://<your-backend>.onrender.com/api/public/health` returns `{"status":"UP"}`.
+5. `GET https://eduquest-backend-86if.onrender.com/api/public/health` returns `{"status":"UP"}` and `GET https://eduquest-backend-86if.onrender.com/api/public/health/ready` returns `200` with `"database":"UP"`.
+6. `GET https://eduquest-backend-86if.onrender.com/` returns `404 Not Found`.
+
+On **Vercel**, set `REACT_APP_API_BASE_URL=https://eduquest-backend-86if.onrender.com` (no trailing slash) for the production frontend `https://eduquest-kk.vercel.app`. On Render, wildcard origins in `APP_CORS_ALLOWED_ORIGINS` are rejected, and whitespace/trailing slashes are normalized.
 
 ### Verify Initialization (Read-Only SQL Check)
 In the TiDB Cloud SQL Editor, verify:

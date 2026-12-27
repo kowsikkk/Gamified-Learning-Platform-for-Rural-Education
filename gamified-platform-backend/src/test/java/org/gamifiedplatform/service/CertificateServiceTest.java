@@ -1,5 +1,10 @@
 package org.gamifiedplatform.service;
 
+import com.google.zxing.BinaryBitmap;
+import com.google.zxing.MultiFormatReader;
+import com.google.zxing.Result;
+import com.google.zxing.client.j2se.BufferedImageLuminanceSource;
+import com.google.zxing.common.HybridBinarizer;
 import org.gamifiedplatform.dto.CertificateVerifyResponseDto;
 import org.gamifiedplatform.entity.*;
 import org.gamifiedplatform.repository.*;
@@ -10,6 +15,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import javax.imageio.ImageIO;
+import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -45,7 +52,7 @@ class CertificateServiceTest {
 
     @Test
     void generatePdfAndQr_ProducesNonEmptyBytes() throws Exception {
-        ReflectionTestUtils.setField(certificateService, "frontendUrl", "http://localhost:3000");
+        ReflectionTestUtils.setField(certificateService, "frontendUrl", "  https://eduquest-kk.vercel.app///  ");
         Certificate cert = Certificate.builder()
                 .certificateNumber("CERT-2026-ABCDEF12")
                 .verificationCode("VER-123456789ABC")
@@ -62,11 +69,25 @@ class CertificateServiceTest {
         assertTrue(pdf.length > 500);
         assertTrue(qr.length > 100);
 
+        Result decoded = new MultiFormatReader().decode(new BinaryBitmap(
+                new HybridBinarizer(new BufferedImageLuminanceSource(ImageIO.read(new ByteArrayInputStream(qr))))
+        ));
+        assertEquals("https://eduquest-kk.vercel.app/verify-certificate/VER-123456789ABC", decoded.getText());
+
         when(certificateRepo.findByCertificateNumber("VER-123456789ABC")).thenReturn(Optional.empty());
         when(certificateRepo.findByVerificationCode("VER-123456789ABC")).thenReturn(Optional.of(cert));
         CertificateVerifyResponseDto verify = certificateService.verifyCertificate("VER-123456789ABC");
         assertTrue(verify.isValid());
         assertEquals("AUTHENTIC_VERIFIED", verify.getVerificationStatus());
         assertEquals("Diya", verify.getStudentName());
+    }
+
+    @Test
+    void buildVerificationUrl_DefaultsToNewProductionDomainWhenBlank() {
+        ReflectionTestUtils.setField(certificateService, "frontendUrl", "   ");
+        assertEquals(
+                "https://eduquest-kk.vercel.app/verify-certificate/VER-999",
+                certificateService.buildVerificationUrl("VER-999")
+        );
     }
 }

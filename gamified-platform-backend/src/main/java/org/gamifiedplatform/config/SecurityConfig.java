@@ -6,6 +6,7 @@ import org.gamifiedplatform.jwt.JwtFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -20,17 +21,28 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 @Configuration
 @EnableWebSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    public static final String DEFAULT_PRODUCTION_FRONTEND_ORIGIN = "https://eduquest-kk.vercel.app";
+    public static final List<String> DEFAULT_ALLOWED_ORIGINS = List.of(
+            DEFAULT_PRODUCTION_FRONTEND_ORIGIN,
+            "http://localhost:3000",
+            "http://localhost:3001"
+    );
+    private static final String DEFAULT_ALLOWED_ORIGINS_VALUE =
+            DEFAULT_PRODUCTION_FRONTEND_ORIGIN + ",http://localhost:3000,http://localhost:3001";
+
     private final JwtFilter jwtFilter;
 
-    @Value("${app.cors.allowed-origins:http://localhost:3000,http://localhost:3001}")
+    @Value("${app.cors.allowed-origins:" + DEFAULT_ALLOWED_ORIGINS_VALUE + "}")
     private String allowedOrigins;
 
     @Bean
@@ -51,7 +63,8 @@ public class SecurityConfig {
                 })
             )
             .authorizeHttpRequests(auth -> auth
-                // Public endpoints
+                // Public endpoints (GET / returns 404 without weakening auth on other routes)
+                .requestMatchers(HttpMethod.GET, "/").permitAll()
                 .requestMatchers("/login", "/student/register", "/leaderboard", "/leaderboard/**",
                     "/api/public/**",
                     "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
@@ -87,10 +100,7 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        List<String> origins = Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .toList();
+        List<String> origins = parseAllowedOrigins(allowedOrigins);
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
@@ -98,6 +108,27 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
+    }
+
+    public static List<String> parseAllowedOrigins(String rawOrigins) {
+        if (rawOrigins == null || rawOrigins.isBlank()) {
+            return DEFAULT_ALLOWED_ORIGINS;
+        }
+        List<String> origins = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        for (String entry : rawOrigins.split(",")) {
+            String normalized = entry.trim().replaceAll("/+$", "");
+            if (normalized.isEmpty()) {
+                continue;
+            }
+            if (normalized.contains("*")) {
+                throw new IllegalArgumentException("Wildcard CORS origins are not allowed: " + normalized);
+            }
+            if (seen.add(normalized)) {
+                origins.add(normalized);
+            }
+        }
+        return origins.isEmpty() ? DEFAULT_ALLOWED_ORIGINS : List.copyOf(origins);
     }
 
     @Bean

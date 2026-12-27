@@ -8,6 +8,7 @@ import com.lowagie.text.*;
 import com.lowagie.text.pdf.PdfContentByte;
 import com.lowagie.text.pdf.PdfWriter;
 import lombok.RequiredArgsConstructor;
+import org.gamifiedplatform.config.SecurityConfig;
 import org.gamifiedplatform.dto.CertificateVerifyResponseDto;
 import org.gamifiedplatform.entity.*;
 import org.gamifiedplatform.repository.*;
@@ -31,7 +32,7 @@ public class CertificateService {
     private final ProgressRepository progressRepo;
     private final NotificationService notificationService;
 
-    @Value("${app.frontend-url:http://localhost:3000}")
+    @Value("${app.frontend-url:" + SecurityConfig.DEFAULT_PRODUCTION_FRONTEND_ORIGIN + "}")
     private String frontendUrl;
 
     @Transactional
@@ -134,8 +135,15 @@ public class CertificateService {
                 .build();
     }
 
+    public String buildVerificationUrl(String verificationCode) {
+        String base = (frontendUrl == null || frontendUrl.isBlank())
+                ? SecurityConfig.DEFAULT_PRODUCTION_FRONTEND_ORIGIN
+                : frontendUrl.trim().replaceAll("/+$", "");
+        return base + "/verify-certificate/" + verificationCode;
+    }
+
     public byte[] generateQrCodePng(String verificationCode, int size) throws Exception {
-        String verifyUrl = frontendUrl + "/verify-certificate/" + verificationCode;
+        String verifyUrl = buildVerificationUrl(verificationCode);
         QRCodeWriter qrWriter = new QRCodeWriter();
         BitMatrix bitMatrix = qrWriter.encode(verifyUrl, BarcodeFormat.QR_CODE, size, size);
         ByteArrayOutputStream qrStream = new ByteArrayOutputStream();

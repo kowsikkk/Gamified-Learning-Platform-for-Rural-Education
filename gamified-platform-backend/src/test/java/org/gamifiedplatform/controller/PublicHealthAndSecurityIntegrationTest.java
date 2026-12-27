@@ -15,21 +15,28 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(controllers = {PublicController.class})
 @Import({SecurityConfig.class, JwtFilter.class, JwtUtil.class, GlobalExceptionHandler.class})
 @TestPropertySource(properties = {
         "jwt.secret=test-only-jwt-secret-key-with-more-than-32-characters-12345",
-        "jwt.expiration=86400000",
-        "app.cors.allowed-origins=https://eduquest-frontend-vert.vercel.app,http://localhost:3000"
+        "jwt.expiration=86400000"
 })
 class PublicHealthAndSecurityIntegrationTest {
+
+    private static final String PRODUCTION_ORIGIN = "https://eduquest-kk.vercel.app";
+    private static final String RETIRED_PRODUCTION_ORIGIN = "https://eduquest-frontend-vert.vercel.app";
 
     @Autowired
     private MockMvc mockMvc;
@@ -79,25 +86,82 @@ class PublicHealthAndSecurityIntegrationTest {
     }
 
     @Test
-    void corsAllowsProductionVercelAndLocalhostOrigins() throws Exception {
+    void rootGet_Returns404WithoutWeakeningAuthorization() throws Exception {
+        mockMvc.perform(get("/"))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(post("/"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void corsAllowsDefaultProductionAndLocalhostOrigins() throws Exception {
         mockMvc.perform(get("/api/public/health")
-                        .header("Origin", "https://eduquest-frontend-vert.vercel.app"))
+                        .header("Origin", PRODUCTION_ORIGIN))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "https://eduquest-frontend-vert.vercel.app"));
+                .andExpect(header().string("Access-Control-Allow-Origin", PRODUCTION_ORIGIN))
+                .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
+
+        mockMvc.perform(options("/api/public/health/ready")
+                        .header("Origin", PRODUCTION_ORIGIN)
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", PRODUCTION_ORIGIN));
 
         mockMvc.perform(options("/api/public/health/ready")
                         .header("Origin", "http://localhost:3000")
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3000"));
+
+        mockMvc.perform(options("/api/public/health/ready")
+                        .header("Origin", "http://localhost:3001")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:3001"));
     }
 
     @Test
-    void corsRejectsDisallowedOrigin() throws Exception {
+    void corsRejectsRetiredProductionAndUntrustedOrigins() throws Exception {
+        mockMvc.perform(get("/api/public/health")
+                        .header("Origin", RETIRED_PRODUCTION_ORIGIN))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+
+        mockMvc.perform(options("/api/public/health/ready")
+                        .header("Origin", RETIRED_PRODUCTION_ORIGIN)
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+
         mockMvc.perform(get("/api/public/health")
                         .header("Origin", "https://untrusted.example.com"))
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    @Test
+    void parseAllowedOrigins_NormalizesAndRejectsWildcards() {
+        assertEquals(
+                List.of(PRODUCTION_ORIGIN, "http://localhost:3000", "http://localhost:3001"),
+                SecurityConfig.parseAllowedOrigins(null)
+        );
+        assertEquals(
+                List.of(PRODUCTION_ORIGIN, "http://localhost:3000", "http://localhost:3001"),
+                SecurityConfig.parseAllowedOrigins("   ")
+        );
+        assertEquals(
+                List.of(PRODUCTION_ORIGIN, "http://localhost:3000"),
+                SecurityConfig.parseAllowedOrigins(
+                        "  " + PRODUCTION_ORIGIN + "/// , , http://localhost:3000/ , " + PRODUCTION_ORIGIN + "  "
+                )
+        );
+
+        assertThrows(IllegalArgumentException.class, () -> SecurityConfig.parseAllowedOrigins("*"));
+        assertThrows(IllegalArgumentException.class, () -> SecurityConfig.parseAllowedOrigins("https://*.vercel.app"));
+        assertThrows(IllegalArgumentException.class, () -> SecurityConfig.parseAllowedOrigins(
+                PRODUCTION_ORIGIN + ", https://*"
+        ));
     }
 
     @Test
@@ -109,6 +173,8 @@ class PublicHealthAndSecurityIntegrationTest {
         mockMvc.perform(get("/teacher/courses"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/parent/children"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/unknown/path"))
                 .andExpect(status().isUnauthorized());
     }
 }
